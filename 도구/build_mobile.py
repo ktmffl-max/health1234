@@ -263,8 +263,9 @@ WARMUP = {
     ("8", "업라이트 로우 (EZ바 · 넓은 그립)"): None,             # 오른쪽 앞 어깨 이력
     # 2026-11-15 사용자 — 9일차 EZ바 컬 램프 3세트. {N%}는 앱이 그 종목 무게(폰 덮어쓰기 포함 · 봉 포함)로 kg을 낸다 — 무게가 없으면 % 그대로
     ("9", "EZ바 컬"): "램프 3세트 — 봉만 × 12 → {50%} × 8 → {70%} × 4 · 세트 사이 30~45초 · 한계 근처 금지",
-    ("9", "어시스트 딥스 (상체 세워서)"): "어시스트 많이 걸고 × 8 · 얕게 시작해 깊이를 천천히 — 오른쪽 앞 어깨 확인",   # 2026-11-15 딥 머신 대신
-    ("9", "케이블 오버헤드 익스텐션 (로프)"): None,               # 늘어난 자세 · 팔꿈치 (2026-11-17 4번 스컬크러셔 ↔ 6번 오버헤드 자리 바꿈 — 예열은 4번 자리를 따라감 · 2026-11-28 원암 → 양손 로프)
+    # 2026-11-29 사용자 — 9일차 삼두 먼저(딥스 1번 · EZ바 컬 2번 · 짝마다 삼두가 앞) · 딥스 예열 2세트(웜업 크로스 익스텐션 2세트는 엑셀 그대로)
+    ("9", "어시스트 딥스 (상체 세워서)"): ("2세트 — 어시스트 많이 걸고 × 8 · 얕게 → 본세트보다 조금 많이 걸고 × 6 · 본세트 깊이까지 — 오른쪽 앞 어깨 확인", 2),   # 2026-11-15 딥 머신 대신
+    ("9", "케이블 오버헤드 익스텐션 (로프)"): None,               # 늘어난 자세 · 팔꿈치 (2026-11-29 3번 · 해머 컬과 슈퍼세트 첫째 · 2026-11-28 원암 → 양손 로프)
 }
 
 
@@ -675,8 +676,12 @@ def parse_day(ws, wsf=None):
                 trk = TRACK_KEYS.get(item["name"]) if ws.title.startswith("복귀") else None
             wk_ = (ws.title.split("_")[1], item["name"])
             if is_back(ws) and wk_ in WARMUP:
+                wv = WARMUP[wk_]
+                wt, wn = wv if isinstance(wv, tuple) else (wv, 1)   # 2026-11-29 (글자, 세트 수) — 기본 1세트
                 item["wu"] = True
-                item["wut"] = WARMUP[wk_] or WU_DEFAULT
+                item["wut"] = wt or WU_DEFAULT
+                if wn > 1:
+                    item["wus"] = wn
             if is_back(ws) and item["name"] in MICRO:
                 item["mic"] = MICRO[item["name"]]
             if is_back(ws) and wk_ in KNEE:
@@ -1072,7 +1077,7 @@ ALT_SHEET = "사이클_종목교대"
 # 사이클마다 갈아 끼우는 칸 — 일차 시트 종목(짝수 사이클)과 교대표 종목(홀수 사이클)이 이 칸들만 서로 바꾼다.
 # 번호(#) · 세트는 자리 그대로다(세트가 다르면 일차 합계가 틀어지니 빌드에서 막는다)
 ALT_KEYS = ("name", "mg", "w", "s", "r", "wk", "rt", "rl", "ss", "memo", "alt", "ind", "drop",
-            "lift", "trk", "pct", "lo", "wu", "wut", "mic", "rw", "kn")
+            "lift", "trk", "pct", "lo", "wu", "wut", "wus", "mic", "rw", "kn")
 # 교대표 중량 칸 수식 — '=시작중량_설정!$E$9' 또는 '=MAX(20,MROUND(시작중량_설정!$E$9*0.95,1))'
 ALT_REF = re.compile(r"^=(?:MAX\(20,\s*MROUND\()?시작중량_설정!\$E\$(\d+)(?:\*([\d.]+),\s*1\)\))?$")
 
@@ -1397,6 +1402,7 @@ def build_voice(site, data):
     say.setdefault("드롭세트", "드롭 세트")
     # 2026-10-24 — 예열 1세트 종목 안내 꼬리 · 미세 단계 무게('5 + 핀 + 1' · '8 + 손목 1')를 읽는 토막
     say.setdefault("예열 한 세트 먼저", "예열 한 세트 먼저")
+    say.setdefault("예열 두 세트 먼저", "예열 두 세트 먼저")   # 2026-11-29 9일차 딥스 예열 2세트
     for t in MOVE.values():                                # 2026-11-14 자리 이동 안내
         say.setdefault(t, t)
     for w in ("더하기 핀", "더하기 손목", "더하기"):
@@ -2589,7 +2595,7 @@ function exHTML(e,prefix,sets,timed){
   const gp = mode==="back" ? gripOf(e) : null;
   return `<article class="ex"><div class="ex-h">
       <div class="ex-n num">${e.n}</div>
-      <div class="ex-t"><h4>${esc(gp&&e.gname?e.gname:e.name)}</h4>${gp?`<div class="grip">그립 · ${esc(gp.t)} <i>(회전 ${gp.n})</i></div>${gp.cue?`<div class="grip cue">▸ ${esc(gp.cue)}</div>`:""}`:""}${e.cv&&e.cvf?(e.cvs==="on"?"":`<div class="grip">${e.cvf-1}사이클까지 <i>(${e.cvf}사이클부터 ${esc(e.cv.on.name)})</i></div>`):e.cv&&ALT_ON?`<div class="grip">사이클 교대 · ${ALT_ON==="odd"?"홀수":"짝수"} 사이클 <i>(다음 사이클은 ${esc(e.cv[ALT_ON==="odd"?"even":"odd"].name)})</i></div>`:""}${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}${e.fb&&e.fbOn?`<div class="grip">${esc(e.fb.d)}일차 보충 · ${e.fbSame?"이번":"지난"} 사이클${e.fbR>=1?"("+e.fbR+")":""} ${esc(e.fb.d)}일차 기록 없음 → 오늘 여기서 ${e.fb.s}세트</div>`:""}${e.wu?`<div class="grip" style="color:var(--sq)">예열 · ${esc(wuT(e,key))}</div>`:""}<div class="mg">${esc(e.mg)}${e.ind?` · 간접 ${esc(e.ind)}`:""}${e.ss?` · <b class="ss">슈퍼세트 ${esc(e.ss)}</b>`:""}${e.drop?` · <b class="drop">마지막 세트 드롭</b>`:""}${e.wu?` · <b class="wu">예열 1세트</b>`:""}</div></div>
+      <div class="ex-t"><h4>${esc(gp&&e.gname?e.gname:e.name)}</h4>${gp?`<div class="grip">그립 · ${esc(gp.t)} <i>(회전 ${gp.n})</i></div>${gp.cue?`<div class="grip cue">▸ ${esc(gp.cue)}</div>`:""}`:""}${e.cv&&e.cvf?(e.cvs==="on"?"":`<div class="grip">${e.cvf-1}사이클까지 <i>(${e.cvf}사이클부터 ${esc(e.cv.on.name)})</i></div>`):e.cv&&ALT_ON?`<div class="grip">사이클 교대 · ${ALT_ON==="odd"?"홀수":"짝수"} 사이클 <i>(다음 사이클은 ${esc(e.cv[ALT_ON==="odd"?"even":"odd"].name)})</i></div>`:""}${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}${e.fb&&e.fbOn?`<div class="grip">${esc(e.fb.d)}일차 보충 · ${e.fbSame?"이번":"지난"} 사이클${e.fbR>=1?"("+e.fbR+")":""} ${esc(e.fb.d)}일차 기록 없음 → 오늘 여기서 ${e.fb.s}세트</div>`:""}${e.wu?`<div class="grip" style="color:var(--sq)">예열 · ${esc(wuT(e,key))}</div>`:""}<div class="mg">${esc(e.mg)}${e.ind?` · 간접 ${esc(e.ind)}`:""}${e.ss?` · <b class="ss">슈퍼세트 ${esc(e.ss)}</b>`:""}${e.drop?` · <b class="drop">마지막 세트 드롭</b>`:""}${e.wu?` · <b class="wu">예열 ${e.wus||1}세트</b>`:""}</div></div>
       <div class="ex-p"><b class="num">${n} × ${esc(e.r)}</b><span class="num ex-w ${wEd?'edited':''}"${wAttr}>${esc(w)}</span></div></div>
     ${e.wk?`<div class="ex-go"><button class="tm-go" data-tm="${escAttr(e.name)}">&#9654; 타이머<b>${armWk(e,e.wk)}초${armWk(e,e.wk)!==e.wk?` (${gp&&gp.arm}${gp&&gp.arm==="원암"?" · 좌우":""})`:""} · 휴식 ${restLabel(e)}${e.drop?` · 드롭 +${e.drop}초`:""}</b></button><span class="tm-none wk-ed${OVT[key]?" edited":""}" data-wkkey="${escAttr(key)}">수행 ${e.wk}초 &#9998;</span></div>`
       :timed?`<div class="ex-go"><span class="tm-none">타이머 없음 — 엑셀 G·H열(수행 초 · 휴식 초)이 비어 있다</span></div>`:""}
@@ -3438,9 +3444,11 @@ function tmSteps(d,week,from,Sf){
         const pe={name:x.n,mg:x.mg,w:w,r:x.r,wk:x.wk,of:e};
         for(let j=1;j<=x.s;j++){ st.push({p:"work",t:x.wk,e:pe,set:j,sets:x.s,ramp:true});
                                  st.push({p:"rest",t:x.rt,e:pe,set:j,sets:x.s,ramp:true}); } });
-      if(k===1&&e.wu){
-        st.push({p:"work",t:Math.min(WU_WK_MAX,armWk(e,e.wk)),e:e,set:1,sets:S(e),wu:true});
-        st.push({p:"rest",t:WU_REST,e:e,set:1,sets:S(e),wu:true});
+      if(k===1&&e.wu){ const wn=e.wus||1;   /* 2026-11-29 예열 세트 수(9일차 딥스 2) */
+        for(let j=1;j<=wn;j++){
+          st.push({p:"work",t:Math.min(WU_WK_MAX,armWk(e,e.wk)),e:e,set:1,sets:S(e),wu:true,wj:j,wn:wn});
+          st.push({p:"rest",t:WU_REST,e:e,set:1,sets:S(e),wu:true,wj:j,wn:wn});
+        }
       }
       st.push({p:"work",t:armWk(e,e.wk)+(dp?e.drop:0),e:e,set:k,sets:S(e),drop:dp});
       const rt=restAt(e,k);
@@ -3579,7 +3587,7 @@ function tmNextKeys(e,sets,set){
   k.push.apply(k,koCell(String(e.r||""),"회"));
   k.push(",");
   k.push.apply(k,koCell(tmW(e).replace(/kg$/,""),"킬로"));
-  if(e.wu&&set===1) k.push(",","예열 한 세트 먼저");   /* 2026-11-06 슈퍼세트는 라운드마다 종목이 바뀌어 매번 읊었다 — 1세트 앞에서만 */
+  if(e.wu&&set===1) k.push(",",e.wus>1?"예열 두 세트 먼저":"예열 한 세트 먼저");   /* 2026-11-06 슈퍼세트는 라운드마다 종목이 바뀌어 매번 읊었다 — 1세트 앞에서만 */
   return k.filter(x=>x===","||tmHas(x));
 }
 const tmLen = keys => keys.reduce(
@@ -3805,7 +3813,8 @@ function tmPaint(){
   const gNow = mode==="back" ? gripOf(s.e) : null;
   document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
   tmSet("tm-meta",tmMeta(s.e));
-  document.getElementById("tm-set").textContent=(s.wu?(s.p==="work"?"예열 세트":"예열 뒤 휴식 · 다음은 1세트")+" · 본세트 "+s.sets
+  document.getElementById("tm-set").textContent=(s.wu?(s.wn>1?(s.p==="work"?"예열 "+s.wj+" / "+s.wn:"예열 뒤 휴식 · 다음은 "+(s.wj<s.wn?"예열 "+(s.wj+1):"1세트"))
+                                                       :(s.p==="work"?"예열 세트":"예열 뒤 휴식 · 다음은 1세트"))+" · 본세트 "+s.sets
     :s.ramp?"램프 "+s.set+" / "+s.sets+" · 다음은 "+s.e.of.name:"세트 "+s.set+" / "+s.sets)+(s.drop?" · 드롭세트":"");
   /* 예열 — 이 종목 1세트 앞 준비 시간이거나 1세트 중이면 큰 띠로. 다음 종목 예고 줄에도 붙인다 */
   const wuNow = s.wu&&s.p==="work" || s.p==="prep"&&nx&&nx.wu, wuNext = nx&&nx.e!==s.e&&nx.e.wu&&nx.set===1;

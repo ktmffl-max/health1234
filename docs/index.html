@@ -428,6 +428,12 @@ const LIFT = D.config.lifts;
    같아야 한다(wk-canchor10). [2026-11-17] 11/14 10일 사이클 전환 때 CAKEY만 바뀌고 여기는 옛 9일 키
    wk-canchor를 읽고 있었다 — 폰에 옛 기준일이 남아 있으면 교대 홀짝이 달력과 어긋날 수 있었다.
    CAKEY는 아래에 const로 선언돼 여기서 먼저 부르면 TDZ라 문자열을 그대로 쓴다 — CAKEY를 바꾸면 여기도 */
+/* [2026-12-04] 폰에서 '일차가 밀렸다면'으로 누른 기준일(wk-canchor10)은 그때의 엑셀 기준일(wk-canchor10x)과 짝으로 둔다.
+   엑셀 기준일이 바뀌면 폰 값을 버린다 — 12/4 엑셀 기준일을 11/1 → 11/3으로 옮겼는데, 예전에 눌러 둔 폰 값이 있으면
+   그게 계속 이겨 앱에 반영이 안 됐다. 짝 없이 남은 옛 값(이 코드 전에 누른 것)도 버린다. altRound · CANCHOR보다 먼저 */
+try{ const xa=(D.cycAnchor&&D.cycAnchor.date)||"";
+  if(localStorage.getItem("wk-canchor10")&&localStorage.getItem("wk-canchor10x")!==xa) localStorage.removeItem("wk-canchor10");
+  localStorage.setItem("wk-canchor10x",xa); }catch(e){}
 /* 시간표 탭(2026-11-05)이 다른 사이클을 계산하는 동안만 잠깐 그 사이클 번호를 쥔다 — 평소엔 null(오늘) */
 let VIEW_R=null;
 function altRound(){
@@ -756,6 +762,20 @@ try{ if(localStorage.getItem("wk-sets-fix2")!=="20261128b"){
       else delete x.ex[n]; });
     sSave(); [src,dst].forEach(d=>{ if(SDIRTY.indexOf(d)<0) SDIRTY.push(d); }); syncSaveState(); }
   localStorage.setItem("wk-sets-fix2","20261128b"); } }catch(e){}
+/* 2026-12-04 사용자 — 며칠 쉬어서 1일차 기준일을 11/1 → 11/3으로 옮겼다(오늘 12/4 = 4사이클 2일차). 그 전에 옛 달력으로 적은
+   4사이클 1일차(실제 12/2) · 2일차(12/4 아침)는 옛 칸 12/1 · 12/2에 들어가 있다 — 새 칸 12/3 · 12/4로 옮기고 네 날짜를
+   시트에 다시 보낸다(옛 칸은 비어서 시트에서도 빠진다). 일차 · 사이클이 맞을 때만 · 새 칸에 같은 종목이 이미 있으면
+   그 종목은 옛 칸에 그대로 둔다 · 시각은 원래 비어 있다. 한 번만 */
+try{ if(localStorage.getItem("wk-sets-fix3")!=="20261204"){
+  [["2026-12-01","2026-12-03","1"],["2026-12-02","2026-12-04","2"]].forEach(([src,dst,day])=>{
+    const x=SETS[src]; if(!x||!x.ex||String(x.day)!==day||Number(x.round)!==4) return;
+    const y0=SETS[dst]; if(y0&&y0.day!=null&&String(y0.day)!==day) return;
+    const y=y0||(SETS[dst]={ex:{}}); if(!y.ex) y.ex={}; y.day=x.day; y.round=4;
+    for(const n in x.ex) if(!y.ex[n]){ y.ex[n]=x.ex[n]; delete x.ex[n]; }
+    if(!Object.keys(x.ex).length) delete SETS[src];
+    [src,dst].forEach(d=>{ if(SDIRTY.indexOf(d)<0) SDIRTY.push(d); }); });
+  sSave(); syncSaveState();
+  localStorage.setItem("wk-sets-fix3","20261204"); } }catch(e){}
 setTimeout(sSync,1500);
 const sPlan = w => String(w||"").replace(/\s*kg$/,"");
 function sToggle(date,day,name,i,pw){

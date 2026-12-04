@@ -1,4 +1,4 @@
-const VERSION = "fd21c2d2f7dc";
+const VERSION = "7d42c951d27a";
 const CACHE = "workout-" + VERSION;
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest",
                 "./icon-192.png", "./icon-512.png"];

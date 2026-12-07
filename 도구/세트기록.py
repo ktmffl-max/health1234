@@ -160,6 +160,22 @@ def _app_data():
         return {}
 
 
+_MV = None
+
+
+def disp_day(r):
+    """표에 놓을 일차. 다른 일차로 옮긴 종목(앱 D.histFrom · 2026-12-07 5일차 삼두 → 6일차)은 옛 일차 기록을
+    새 일차 표에 이어 붙인다 — csv는 실제로 한 일차 그대로. 실제 운동 시간(time)은 늘 실제 일차"""
+    global _MV
+    if _MV is None:
+        _MV = {}
+        for k, src in (_app_data().get("histFrom") or {}).items():
+            to, name = k.split("|", 1)
+            for s0 in src:
+                _MV[(str(s0), name)] = to
+    return _MV.get((str(r["일차"]), r["종목"].split(" [")[0]), r["일차"])
+
+
 def _app_targets():
     """(일차, 종목) → 목표 횟수. 앱에서 ✓만 누르고 횟수를 비우면 '목표 달성'으로 저장된다 — 보기 표에는
     그 목표 숫자를 넣는다(2026-11-17 사용자). '12~15'처럼 범위면 아래 끝(범위 달성이니 최소 그만큼).
@@ -182,7 +198,7 @@ def _fill_reps(rows):
     out = []
     for r in rows:
         if not r["횟수"] and r["달성"] == "O":
-            n = tg.get((str(r["일차"]), r["종목"].split(" [")[0]))
+            n = tg.get((str(disp_day(r)), r["종목"].split(" [")[0]))
             if n:
                 r = dict(r, 횟수=n)
         out.append(r)
@@ -434,8 +450,8 @@ def blocks(rows):
     그립마다 따로 표 · 같은 그립끼리만 '지난번 대비'. 같은 종목의 그립 표는 나란히"""
     by_ex = OrderedDict()
     rows = _fill_reps(rows)
-    for r in sorted(rows, key=lambda r: (r["일차"], r["종목"].split(" [")[0], r["날짜"], int(r["세트"] or 0))):
-        by_ex.setdefault((r["일차"], r["종목"]), OrderedDict()).setdefault(
+    for r in sorted(rows, key=lambda r: (disp_day(r), r["종목"].split(" [")[0], r["날짜"], int(r["세트"] or 0))):
+        by_ex.setdefault((disp_day(r), r["종목"]), OrderedDict()).setdefault(
             (r["날짜"], r["사이클"]), {})[int(r["세트"] or 0)] = r
     for (day, ex), ss in by_ex.items():
         base, _, grip = ex.partition(" [")
@@ -529,13 +545,14 @@ def cmd_time(a):
 
 
 def cmd_show(a):
-    rows = [r for r in load()
-            if (not a.day or r["일차"] == a.day) and (not a.ex or a.ex in r["종목"])]
+    allrows = load()
+    rows = [r for r in allrows
+            if (not a.day or disp_day(r) == a.day) and (not a.ex or a.ex in r["종목"])]
     if not rows:
         print("해당 기록 없음" + ("" if CSV.exists() else " — 세트기록.csv가 아직 없다"))
         return
     if a.day and not a.ex:
-        timed = [x for x in sessions(rows) if x["nt"]]
+        timed = [x for x in sessions([r for r in allrows if r["일차"] == a.day]) if x["nt"]]
         if timed:
             print("실제 운동 시간 (첫 세트 ~ 마지막 세트)")
             for x in timed:

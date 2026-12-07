@@ -172,7 +172,7 @@ MICRO = {
     "스파이더 컬": "wrist",   # 2026-11-17 9일차 6번 오버헤드 → 4번 원암 오버헤드 케이블 익스텐션(2일차 이름 · MICRO 아래 pin)
     "체스트 프레스 머신 프로트랙션": "pin", "시티드 케이블 로우": "pin", "원암 케이블 로우": "pin",
     "케이블 오버헤드 익스텐션 (로프)": "pin", "원암 케이블 레터럴 레이즈": "pin",
-    "케이블 리버스 플라이": "pin",   # 2026-11-29 5일차 3번 원암 리버스 펙덱(옆으로 앉아 · 11/24~) → 케이블 양손 동시
+    "케이블 리버스 플라이": "pin",   # 2026-11-29 5일차 3번 원암 리버스 펙덱(옆으로 앉아 · 11/24~) → 케이블 양손 동시 · 2026-12-07 다시 원암(2번 · 대체 칸에만 남음)
     "원암 케이블 리버스 플라이": "pin", "레터럴 레이즈 머신": "pin",   # 2026-11-27 10일차 2 · 3번
     "레터럴 레이즈": "pin",      # 월 7번은 머신
     "케이블 힙 외전": "pin", "랫풀다운 (와이드 오버그립)": "pin",
@@ -195,6 +195,7 @@ MICRO = {
     "인클라인 체스트 프레스 머신": "kg",   # 2026-11-28 8일차 홀수 사이클 11번 — 옆 센터 인클라인 플라이 머신 대신 본 센터 원판식 머신(사용자)
     "인클라인 체스트 프레스 머신 (부분 반복)": "kg",   # 같은 날 8일차 12번 마무리 FST-7 4(모든 사이클 · 같은 머신이라 이름만 따로)
     "인클라인 덤벨 프로트랙션": "wrist", "덤벨 숄더 프레스": "wrist",
+    "시티드 덤벨 오버헤드 익스텐션": "wrist",   # 2026-12-07 6일차 3번 신설(프리쳐 컬과 SS · 덤벨 하나를 두 손으로)
     "인클라인 덤벨 로우(오버그립)": "wrist",
     "딥스": "assist",
     "친업 (어시스트 가능)": "assist",
@@ -240,6 +241,13 @@ FALLBACK = {
     ("10", "시티드 리스트 컬(손등 위)"): "9",
     ("10", "원암 케이블 리스트 컬 (핑거 롤)"): "9",
 }
+# 2026-12-07 사용자 — "삼두 기록은 그대로 6일차로". 다른 일차에서 옮겨 온 종목은 옛 일차의 같은 이름 기록도
+# 지난번 · 지지난번(앱 sHist)과 PC 보기 표(세트기록.py)에 이어 붙인다. csv · 시트 기록은 그대로(실제로 한 날 그대로).
+# {(지금 일차, 종목): [옛 일차, …]} — 같은 자리가 4 → 5(2026-11-15) → 6일차로 옮겨 왔다
+HIST_FROM = {
+    ("6", "로프 푸쉬다운"): ["5", "4"],
+    ("6", "케이블 오버헤드 익스텐션 (로프)"): ["5", "4"],
+}
 MOVE = {
     # 2026-11-28 8일차 홀수 사이클 11번이 본 센터 인클라인 체스트 프레스 머신이 되며 옆 센터 이동 안내(인클라인 플라이 머신)를 뺐다
 }
@@ -248,7 +256,9 @@ WARMUP = {
     ("1", "레그 컬"): None,                                       # 패드로 늘어난 자세 · 첫 무릎 굽힘
     # 2026-11-15 사용자 — 4일차 삼두 FST-7 → 5일차 끝(다음 날 OHP 잠금 막힘) · 5일차 이두 → 1일차 끝 · 1일차 목 → 4일차 끝
     # 2026-11-27 사용자 — 1일차 이두(프리처 · 인클라인 컬) · 4일차 복근 · 목 · 전완 → 6일차(선택 세션) · 해머 컬 신설 · 10일차 측면 · 후면 신설
-    ("6", "해머 컬"): None,                                       # 그날 첫 팔꿈치
+    # 2026-12-07 사용자 — 5일차 삼두 → 6일차 맨 앞(삼두 먼저 · 이두와 SS) · 덤벨 오버헤드 신설. 해머 컬은 푸쉬다운 뒤라 예열 뺌
+    ("6", "로프 푸쉬다운"): None,                                 # 그날 첫 팔꿈치 (1번 · 해머 컬과 SS 첫째)
+    ("6", "시티드 덤벨 오버헤드 익스텐션"): None,                 # 늘어난 자세 · 오른쪽 앞 어깨 (3번 · 프리쳐와 SS 첫째 — 5번 케이블 오버헤드 FST-7은 여기서 데워짐)
     ("6", "인클라인 덤벨 컬"): None,                              # 늘어난 자세 · 오른쪽 앞 어깨
     ("6", "넥 익스텐션 (플레이트)"): "무게 없이 머리만 앞뒤로 × 15씩 — 그날 첫 목 · 가동범위부터",
     # 2026-11-27 같은 날 사용자 — 10일차 4종목 × 3(원암 케이블 레터럴 → 원암 케이블 리버스 플라이 → 레터럴 레이즈 머신 → 리버스 펙덱) + 7일차 외회전 · Y 레이즈
@@ -257,7 +267,7 @@ WARMUP = {
     ("3", "해머 스트랭스 로우"): None,
     ("4", "힙 쓰러스트"): None,
     # 2026-11-12 사용자 — 4일차 라잉 ↔ 7일차 오버헤드 자리 바꿈(4일차 오버헤드 ↔ 로프 푸쉬다운 FST-7 7라운드 · 7일차 라잉 단독)
-    ("5", "케이블 오버헤드 익스텐션 (로프)"): None,   # 2026-11-15 사용자 — 5일차로 오며 4세트 램프 → 기본 1세트(OHP · 숄더 프레스로 이미 데워짐 · 늘어난 자세만 확인)
+    # 2026-11-15 ~ 12-06 ("5", "케이블 오버헤드 익스텐션 (로프)") 기본 1세트 — 2026-12-07 삼두가 6일차로 가며 뺌(6일차는 덤벨 오버헤드가 예열)
     # 2026-11-14 원암 덤벨 로우 5 → 8일차(그날 네 번째 당기기라 예열 뺌 · 대원근 확인은 시트 메모) · 페이스풀 · 라잉 → 9일차
     ("7", "루마니안 데드리프트"): None,                           # 햄스트링 근위부 이력
     ("8", "업라이트 로우 (EZ바 · 넓은 그립)"): None,             # 오른쪽 앞 어깨 이력
@@ -1543,6 +1553,15 @@ def build(xlsx_path, out_path):
         if hit[0].get("cv") or hit[0].get("grip"):
             sys.exit(f"[중단] 자동 보충 '{d}일차 {name}' — 교대나 그립 회전이 걸린 종목은 보충 자리로 못 씁니다.")
         hit[0]["fb"] = {"d": src, "s": org[0]["s"]}
+    # 옮겨 온 종목의 옛 일차 기록(2026-12-07) — 지금 일차에 그 이름이 있고 옛 일차엔 없어야 한다(있으면 두 자리 기록이 섞인다)
+    data["histFrom"] = {}
+    for (d, name), src in HIST_FROM.items():
+        if not [e for e in all_ex(data["back"].get(d, {})) if e.get("name") == name]:
+            sys.exit(f"[중단] 기록 이어 보기 '{d}일차 {name}' — 그 일차 시트에 그 이름의 종목이 없습니다.")
+        for s0 in src:
+            if [e for e in all_ex(data["back"].get(s0, {})) if e.get("name") == name]:
+                sys.exit(f"[중단] 기록 이어 보기 '{d}일차 {name}' ← {s0}일차 — 옛 일차에 같은 이름이 아직 있습니다.")
+        data["histFrom"][f"{d}|{name}"] = list(src)
     # 보조 추적 종목이 어느 일차에 있는지 — 증량 탭이 일차별로 묶는다. 없는 종목은 '' (추적 안 함)
     for k, L in data["config"]["lifts"].items():
         if L.get("acc"):
@@ -2122,7 +2141,9 @@ const RENAMED={"back|3|랫풀다운 (뉴트럴 그립)":"back|3|랫풀다운","b
   "back|9|케이블 업워드 펀치 (원암)":"back|10|케이블 업워드 펀치 (원암)",
   "back|9|스탠딩 케이블 크런치":"back|10|스탠딩 케이블 크런치",
   /* 2026-11-28 사용자 — 8일차 홀수 사이클 11번 옆 센터 인클라인 플라이 머신 → 본 센터 인클라인 체스트 프레스 머신 */
-  "back|8|인클라인 플라이 머신":"back|8|인클라인 체스트 프레스 머신"};
+  "back|8|인클라인 플라이 머신":"back|8|인클라인 체스트 프레스 머신",
+  /* 2026-12-07 사용자 — 5일차 삼두 2종 → 6일차(삼두 먼저 · 이두와 SS). 위 11/15 줄(4 → 5) 뒤라 한 번에 4 → 5 → 6 */
+  "back|5|로프 푸쉬다운":"back|6|로프 푸쉬다운","back|5|케이블 오버헤드 익스텐션 (로프)":"back|6|케이블 오버헤드 익스텐션 (로프)"};
 function renameKeys(o){ let ch=false;
   for(const k in RENAMED){ if(o&&o[k]){ if(!o[RENAMED[k]]) o[RENAMED[k]]=o[k]; delete o[k]; ch=true; } }
   return ch; }
@@ -2288,25 +2309,30 @@ function tagsFor(day,round){
   const d=D.back&&D.back[day]; if(!d||d.rest||!round) return (TAGC[k]={});
   return (TAGC[k]=sTags(day,round,allEx(d).map(e=>e.name)));
 }
+/* 2026-12-07 옮겨 온 종목(D.histFrom '일차|이름' → 옛 일차들)은 옛 일차 기록도 같은 줄로 본다 — 꼬리표는 그 기록의 일차로 */
+const hFrom = (day,name) => (D.histFrom&&D.histFrom[day+"|"+name])||[];
+function hDays(day){ const s=new Set([day]);
+  for(const k in (D.histFrom||{})) if(k.split("|")[0]===day) D.histFrom[k].forEach(x=>s.add(x)); return s; }
 function sWarm(day,date){
   const c=cycDayOf(date); if(c) tagsFor(day,c.round);
-  for(const d in SETS) if(SETS[d].day===day&&SETS[d].round) tagsFor(day,SETS[d].round);
+  const ds=hDays(day);
+  for(const d in SETS) if(ds.has(String(SETS[d].day))&&SETS[d].round) tagsFor(SETS[d].day,SETS[d].round);
 }
 const sE1 = L => { let m=null; L.forEach(x=>{ const w=parseFloat(x.w), r=parseInt(x.r,10);
   if(/^\s*\d+(\.\d+)?\s*$/.test(x.w||"")&&w>0&&r>0){ const v=w*(1+r/30); if(m==null||v>m) m=v; } }); return m; };
 function sHist(day,name,date,k){
-  const c=cycDayOf(date), cur=c?(tagsFor(day,c.round)[name]||""):"", out=[];
-  Object.keys(SETS).filter(d=>d<date&&SETS[d].day===day).sort().reverse().some(d=>{
+  const c=cycDayOf(date), cur=c?(tagsFor(day,c.round)[name]||""):"", out=[], fr=hFrom(day,name);
+  Object.keys(SETS).filter(d=>d<date&&(SETS[d].day===day||fr.indexOf(String(SETS[d].day))>=0)).sort().reverse().some(d=>{
     const x=SETS[d], L=(x.ex&&x.ex[name])||[]; if(!L.some(y=>Object.keys(y).length)) return false;
-    if((tagsFor(day,x.round)[name]||"")!==cur) return false;
-    out.push({date:d, round:x.round, sets:L, e1:sE1(L)}); return out.length>=k; });
+    if((tagsFor(x.day,x.round)[name]||"")!==cur) return false;
+    out.push({date:d, round:x.round, day:String(x.day), sets:L, e1:sE1(L)}); return out.length>=k; });
   return out;
 }
 const sCellTxt = x => !x||!Object.keys(x).length ? "·" : x.r ? `${x.w||"?"}×${x.r}${x.ok?"✓":""}` : x.ok ? `${x.w||"?"}×목표✓` : `${x.w||"?"}×?`;
 function sHistHTML(day,name,date){
   const H=sHist(day,name,date,2), tag=(()=>{ const c=cycDayOf(date); return c?(tagsFor(day,c.round)[name]||""):""; })();
   if(!H.length) return `<div class="sl-prev dim">지난번 기록 없음${tag?` — ${esc(tag)} 차례는 이번이 처음`:""}</div>`;
-  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${+h.date.slice(5,7)}/${+h.date.slice(8)} · ${h.round||"?"}사이클)</span> ${
+  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${+h.date.slice(5,7)}/${+h.date.slice(8)} · ${h.round||"?"}사이클${h.day!==String(day)?` · ${esc(h.day)}일차`:""})</span> ${
     h.sets.map(sCellTxt).map(esc).join(" · ")}${h.e1?` · 1RM ${h.e1.toFixed(1)}`:""}</div>`;
   return line(H[0],"지난번","")+(H[1]?line(H[1],"지지난번"," dim"):"");
 }

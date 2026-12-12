@@ -1369,7 +1369,10 @@ function setCycToday(d){
   try{ localStorage.setItem(CAKEY,CANCHOR); }catch(e){}
 }
 const CPLAN={}; ((D.backPlan&&D.backPlan.rows)||[]).forEach(r=>{ CPLAN[r[0]]={c:r[1],n:r[2],m:r[3]}; });
-const cShort = d => (CPLAN[d]?CPLAN[d].c:"").replace(/\s*\([^)]*\)/g,"").split("·")[0].trim();
+/* 달력 칸 · 일차 버튼의 짧은 이름. 2026-12-14 14일 — 계획 구성이 '1주 월 · 하체(앞) A — 스쿼트'라 앞 '주 · 요일'과
+   ' — ' 뒤 설명을 떼고 (앞) · (뒤)는 글자로 남긴다 → '하체앞 A' · '가슴등 ①' · '팔 B'(첫날 빌드는 '1주 월'만 떠서 고침) */
+const cShort = d => (CPLAN[d]?CPLAN[d].c:"").replace(/^\d+주 [월화수목금토일] · /,"").split(" — ")[0]
+  .replace(/\((앞|뒤)\)/g,"$1").replace(/\s*\([^)]*\)/g,"").split(" + ")[0].split("·")[0].trim();
 const CACC = d => { const h=D.back[d]; return h&&h.main&&LIFT[h.main]?LIFT[h.main].accent:""; };
 function cycFix(c){
   return `<details class="cal-fix"${CANCHOR?"":" open"}><summary>${c?`일차가 밀렸다면 — 오늘을 다른 일차로 (지금 ${c.day}일차)`:"오늘은 몇 일차인가"}</summary>

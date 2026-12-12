@@ -13,9 +13,14 @@ Claude에게 붙여 넣으면 add로 여기 쌓는다. 같은 날짜 · 종목 �
 
 2026-11-13 자동 저장: 앱이 기록할 때마다 구글 시트(구글시트_세트기록.gs)로 보내고, 세션을 열면 pull.
 시트 주소는 .sync_url (git 제외 — 공개 저장소라서)에만 둔다.
+
+2026-12-14 14일 루틴(v23): 일차 번호가 v22와 다르다 — 표는 일차가 아니라 '같은 이름 + 같은 꼬리표(그립 · FST-7)'로
+묶고(앱 지난번과 같은 기준), 그 종목이 있는 14일 일차마다 보여 준다. v22 기록은 사이클 칸에 'v22·4'처럼 적힌다.
+csv는 그대로(실제로 한 날 · 일차 · 이름 그대로).
 """
 import argparse
 import csv
+import re
 import sys
 import urllib.request
 from collections import OrderedDict
@@ -132,13 +137,15 @@ def write_view():
         from openpyxl.utils import get_column_letter
     except ImportError:
         return False
-    bl = card_order(list(blocks(load())))
+    bl = list(blocks(load()))
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     # 2026-11-13 사용자 요청: 일차마다 시트 하나(1 · 2 · 3 · 4 · 5 · 7 · 8 — 휴식일 6 · 9 빼고) · 종목은 앱 카드 순서 · 그래프는 한 시트에 모아 둔다
+    # 2026-12-14 14일 루틴 — 일차 시트 1~14(그 일차에 있는 종목의 이름 + 꼬리표 기록 전부 · v22 기록 포함)
     for day in train_days(bl):
-        sheet_day(wb.create_sheet(f"{day}일차"), day, [b for b in bl if b["day"] == day])
-    charts(wb, bl)
+        sheet_day(wb.create_sheet(day if day == "v22에만" else f"{day}일차"), day, day_blocks(bl, day))
+    charts(wb, card_order(bl))
+    wb.views[0].tabRatio = 976   # 시트 탭 칸 넓게 · 가로 스크롤 막대 작게(사용자 2026-12-12 — 항상 고정)
     try:
         wb.save(VIEW)
         return True
@@ -164,8 +171,7 @@ _MV = None
 
 
 def disp_day(r):
-    """표에 놓을 일차. 다른 일차로 옮긴 종목(앱 D.histFrom · 2026-12-07 5일차 삼두 → 6일차)은 옛 일차 기록을
-    새 일차 표에 이어 붙인다 — csv는 실제로 한 일차 그대로. 실제 운동 시간(time)은 늘 실제 일차"""
+    """표에 놓을 일차(옛 v22 histFrom 호환). 14일 루틴에선 표를 이름으로 묶어서 거의 그대로 r['일차']다"""
     global _MV
     if _MV is None:
         _MV = {}
@@ -176,29 +182,58 @@ def disp_day(r):
     return _MV.get((str(r["일차"]), r["종목"].split(" [")[0]), r["일차"])
 
 
-def _app_targets():
-    """(일차, 종목) → 목표 횟수. 앱에서 ✓만 누르고 횟수를 비우면 '목표 달성'으로 저장된다 — 보기 표에는
-    그 목표 숫자를 넣는다(2026-11-17 사용자). '12~15'처럼 범위면 아래 끝(범위 달성이니 최소 그만큼).
-    지금 앱 계획 기준이라 나중에 목표가 바뀌면 옛 기록도 새 목표로 읽힌다"""
-    import re
+START = "2026-12-14"   # 14일 루틴 1일차 — 앱 D.progStart가 있으면 그 값
+
+
+def _start():
+    return _app_data().get("progStart") or START
+
+
+def _tagkey(t):
+    """꼬리표 비교용 — '양손' · 괄호 · 가운뎃점을 뺀다(v22 '오버 넓게 · 양손' = 14일 '오버 넓게' · 앱 tagKey와 같은 식)"""
+    t = re.sub(r"양손", " ", t or "")
+    return re.sub(r"\s+", " ", re.sub(r"[()·]", " ", t)).strip()
+
+
+def _app_ex():
+    """앱 일차별 종목 dict 목록 {일차: [종목 …]} — 교대 종목은 짝 바로 뒤"""
+    D = _app_data()
     out = {}
-    for d, day in (_app_data().get("back") or {}).items():
+    for d, day in (D.get("back") or {}).items():
         ex = (day.get("ex") or []) + [x for _, g in (day.get("groups") or []) for x in g]
+        L = []
         for e in ex:
-            for v in [e] + [x for x in (e.get("cv") or {}).values() if isinstance(x, dict)]:
-                m = re.search(r"\d+", str(v.get("r") or ""))
-                if v.get("name") and m:
-                    out.setdefault((d, v["name"]), m.group())
+            L.append(e)
+            for k, v in (e.get("cv") or {}).items():
+                if isinstance(v, dict) and v.get("name") and v["name"] != e.get("name"):
+                    L.append(dict(v, s=e.get("s")))
+        out[d] = L
     return out
+
+
+def _app_targets():
+    """(일차, 종목) · 종목 → 목표 횟수. 앱에서 ✓만 누르고 횟수를 비우면 '목표 달성'으로 저장된다 — 보기 표에는
+    그 목표 숫자를 넣는다(2026-11-17 사용자). '12~15'처럼 범위면 아래 끝(범위 달성이니 최소 그만큼).
+    지금 앱 계획 기준이라 나중에 목표가 바뀌면 옛 기록도 새 목표로 읽힌다. v22 기록은 일차 번호가 달라 이름으로만"""
+    out, by_name = {}, {}
+    for d, L in _app_ex().items():
+        for v in L:
+            m = re.search(r"\d+", str(v.get("r") or ""))
+            if v.get("name") and m:
+                out.setdefault((d, v["name"]), m.group())
+                by_name.setdefault(v["name"], m.group())
+    return out, by_name
 
 
 def _fill_reps(rows):
     """횟수 칸이 비고 달성(O)인 세트 — 앱 목표 횟수로 채운 사본. 원본 csv는 그대로(시트가 원본)"""
-    tg = _app_targets()
+    tg, by_name = _app_targets()
+    st = _start()
     out = []
     for r in rows:
         if not r["횟수"] and r["달성"] == "O":
-            n = tg.get((str(disp_day(r)), r["종목"].split(" [")[0]))
+            base = r["종목"].split(" [")[0]
+            n = by_name.get(base) if r["날짜"] < st else (tg.get((str(r["일차"]), base)) or by_name.get(base))
             if n:
                 r = dict(r, 횟수=n)
         out.append(r)
@@ -206,41 +241,54 @@ def _fill_reps(rows):
 
 
 def _app_days():
-    """앱의 9일 사이클 일차별 종목 이름 목록(카드 순서). 사이클 교대 종목(정지 벤치 ↔ 인클라인 등)은
-    짝 종목 바로 뒤에 끼운다. 앱 파일이 없거나 못 읽으면 빈 dict — 그러면 예전처럼 이름순"""
-    D = _app_data()
-    if not D:
-        return {}
-    out = {}
-    for d, day in (D.get("back") or {}).items():
-        ex = (day.get("ex") or []) + [x for _, g in (day.get("groups") or []) for x in g]
-        names = [e.get("name") or "" for e in ex]
-        for a in D.get("cycAlt") or []:
-            if str(a[0]) == d and a[2] not in names:
-                k = names.index(a[1]) + 1 if a[1] in names else len(names)
-                names.insert(k, a[2])
-        out[d] = names
+    """앱 일차별 종목 이름 목록(카드 순서). 앱 파일이 없거나 못 읽으면 빈 dict — 그러면 이름순"""
+    return {d: [e.get("name") or "" for e in L] for d, L in _app_ex().items()}
+
+
+def _dual():
+    return set(_app_data().get("dual") or [])
+
+
+def block_days(b):
+    """이 묶음(이름 + 꼬리표)이 놓일 14일 일차들 — 그 이름이 있는 일차. 14일 안에서 일반 ↔ FST-7 둘 다인 이름은
+    FST-7 묶음은 7세트 줄이 있는 일차에만, 일반 묶음은 나머지에만"""
+    dual, fst = _dual(), "FST-7" in b["grip"]
+    out = []
+    for d, L in _app_ex().items():
+        for e in L:
+            if e.get("name") == b["base"] and (b["base"] not in dual or fst == (e.get("s") == 7)):
+                out.append(d)
+                break
     return out
 
 
 def train_days(bl):
-    """시트로 만들 일차 — 앱에서 종목이 있는 날(휴식일 빼고) + 기록에만 있는 날"""
+    """시트로 만들 일차 — 앱에서 종목이 있는 날 + 지금 14일에 없는 종목이 있으면 'v22에만'"""
     days = [d for d, n in _app_days().items() if n]
-    days += [b["day"] for b in bl if b["day"] not in days]
-    return sorted(set(days), key=lambda d: (not str(d).isdigit(), int(d) if str(d).isdigit() else 0, str(d)))
+    days = sorted(set(days), key=lambda d: int(d) if str(d).isdigit() else 99)
+    if any(not b["days"] for b in bl):
+        days.append("v22에만")
+    return days
+
+
+def day_blocks(bl, day):
+    """그 일차 시트에 놓을 묶음 — 앱 카드 순서. 같은 종목의 그립 · 방식 묶음은 나란히(최근 기록 먼저 놓인 순서)"""
+    if day == "v22에만":
+        return sorted([b for b in bl if not b["days"]], key=lambda b: b["base"])
+    names = _app_days().get(str(day), [])
+    hit = [b for b in bl if str(day) in b["days"]]
+    return [b for _, b in sorted(enumerate(hit), key=lambda ib: (names.index(ib[1]["base"]) if ib[1]["base"] in names else len(names), ib[0]))]
 
 
 def card_order(bl):
-    """블록을 일차 → 앱 카드 순서로. 같은 종목의 그립 · 방식 블록은 나란히. 지금 앱에 없는 종목(빠진 종목)은 그 일차 맨 뒤"""
-    order = _app_days()
-
-    def key(ib):
-        i, b = ib
-        names = order.get(str(b["day"]), [])
-        pos = names.index(b["base"]) if b["base"] in names else len(names)
-        d = int(b["day"]) if str(b["day"]).isdigit() else 99
-        return (d, pos, i)
-    return [b for _, b in sorted(enumerate(bl), key=key)]
+    """14일 일차 순서대로 한 번씩(여러 일차에 있는 종목은 첫 일차 자리) — 터미널 show용"""
+    seen, out = set(), []
+    for d in train_days(bl):
+        for b in day_blocks(bl, d):
+            if id(b) not in seen:
+                seen.add(id(b))
+                out.append(b)
+    return out
 
 
 def sheet_day(ws, day, bl):
@@ -253,7 +301,8 @@ def sheet_day(ws, day, bl):
         ws.column_dimensions["A"].width = 60
         return
     N = max([b["n"] for b in bl] + [1])
-    ws["A1"] = f"{day}일차 세트 기록 — 앱 카드 순서 — 세션을 열 때마다 자동으로 새로 쓴다(직접 고치지 말 것) · 같은 그립 · 같은 방식(FST-7)끼리만 비교 · 진전 기준 = 추정 1RM"
+    ws["A1"] = (f"{day}일차 세트 기록" if day != "v22에만" else "지금 14일 루틴에 없는 종목 — v22 기록") + \
+        " — 앱 카드 순서 — 세션을 열 때마다 자동으로 새로 쓴다(직접 고치지 말 것) · 일차와 상관없이 같은 이름 · 같은 그립 · 같은 방식(FST-7)끼리 비교 · 사이클 'v22·4' = v22 기록 · 진전 기준 = 추정 1RM"
     ws["A1"].font = Font(bold=True, size=11)
     head = ["날짜", "사이클"] + [f"{k}세트" for k in range(1, N + 1)] + \
            ["추정1RM", "±1RM", "최고무게", "±무게", "총횟수", "±횟수", "볼륨", "±볼륨"]
@@ -267,8 +316,10 @@ def sheet_day(ws, day, bl):
     center = Alignment(horizontal="center", vertical="center")
     r = 3
     for b in bl:
-        grip = f"   ‹그립 {b['grip']}› — 같은 그립끼리 비교" if b["grip"] else ""
-        ws.cell(r, 1, f"{b['base']}{grip}").font = Font(bold=True, size=12)
+        grip = f"   ‹{b['grip']}› — 같은 그립 · 방식끼리 비교" if b["grip"] else ""
+        other = [d for d in b["days"] if d != str(day)]
+        also = f"   (같은 표가 {' · '.join(other)}일차에도)" if other else ""
+        ws.cell(r, 1, f"{b['base']}{grip}{also}").font = Font(bold=True, size=12)
         for c in range(1, ncol + 1):
             ws.cell(r, c).fill = T_FILL
         r += 1
@@ -342,7 +393,7 @@ def charts(wb, bl):
     ds.sheet_state = "hidden"
     BLUE = "2A78D6"
     use = [b for b in bl if len(b["sess"]) >= 2]
-    gs["A1"] = ("종목별 흐름 — 추정 1RM(핀 무게 종목은 총횟수) · 같은 일차 · 같은 그립 · 같은 방식끼리 · "
+    gs["A1"] = ("종목별 흐름 — 추정 1RM(핀 무게 종목은 총횟수) · 같은 이름 · 같은 그립 · 같은 방식끼리(일차 무관 · v22 포함) · "
                 f"두 번 이상 기록된 {len(use)}개" + (f" (한 번뿐인 {len(bl) - len(use)}개는 다음 기록부터)" if len(bl) > len(use) else ""))
     gs["A1"].font = Font(bold=True, size=11)
     if not use:
@@ -361,7 +412,7 @@ def charts(wb, bl):
         n = len(b["sess"])
         ch = LineChart()
         grip = f" ‹{b['grip']}›" if b["grip"] else ""
-        ch.title = f"{b['day']}일차 · {b['base']}{grip} — {label}"
+        ch.title = f"{b['dlabel']} · {b['base']}{grip} — {label}"
         ch.add_data(Reference(ds, min_col=dc + 1, min_row=1, max_row=n + 1), titles_from_data=True)
         ch.set_categories(Reference(ds, min_col=dc, min_row=2, max_row=n + 1))
         sr = ch.series[0]
@@ -445,18 +496,25 @@ def _diff(a, b):
 
 
 def blocks(rows):
-    """종목(그립 · 방식 꼬리표 포함)마다 세션 목록과 계산값 — 터미널 표와 엑셀 표가 같이 쓴다.
-    등 그립 회전 종목은 '랫풀다운 [오버 넓게 · 양손]'처럼 그립이 이름에 붙어 온다(앱 2026-11-13) —
-    그립마다 따로 표 · 같은 그립끼리만 '지난번 대비'. 같은 종목의 그립 표는 나란히"""
-    by_ex = OrderedDict()
+    """종목(이름 + 그립 · 방식 꼬리표)마다 세션 목록과 계산값 — 터미널 표와 엑셀 표가 같이 쓴다.
+    2026-12-14 14일 루틴: 일차와 상관없이 같은 이름 + 같은 꼬리표(앱 지난번과 같은 기준). v22 기록(14일 시작 전)은
+    일차 · 사이클 번호가 달라 사이클 칸에 'v22·4'. v22는 교대 없는 FST-7에 꼬리표가 없었다 — 14일에 일반 ↔ FST-7이
+    둘 다인 이름(앱 D.dual)은 그날 6세트 이상이면 FST-7로 본다. 꼬리표 비교는 '양손' · 괄호 · 가운뎃점을 뺀 글자로"""
     rows = _fill_reps(rows)
-    for r in sorted(rows, key=lambda r: (disp_day(r), r["종목"].split(" [")[0], r["날짜"], int(r["세트"] or 0))):
-        by_ex.setdefault((disp_day(r), r["종목"]), OrderedDict()).setdefault(
-            (r["날짜"], r["사이클"]), {})[int(r["세트"] or 0)] = r
-    for (day, ex), ss in by_ex.items():
-        base, _, grip = ex.partition(" [")
+    st, dual = _start(), _dual()
+    sess = OrderedDict()
+    for r in sorted(rows, key=lambda r: (r["날짜"], int(r["세트"] or 0))):
+        base, _, tag = r["종목"].partition(" [")
+        sess.setdefault((r["날짜"], r["사이클"], base, tag.rstrip("]")), {})[int(r["세트"] or 0)] = r
+    by_ex = OrderedDict()
+    for (d, cyc, base, tag), sets in sess.items():
+        if d < st and base in dual and "FST-7" not in tag and len(sets) >= 6:
+            tag = f"{tag} · FST-7" if tag else "FST-7"
+        cyc = f"v22·{cyc}" if d < st and cyc else cyc
+        by_ex.setdefault((base, _tagkey(tag)), []).append((d, cyc, tag, sets))
+    for (base, key), ss in sorted(by_ex.items()):
         out, prev = [], None
-        for (d, cyc), sets in ss.items():
+        for d, cyc, tag, sets in ss:
             ws = [_num(x["무게"]) for x in sets.values()]
             top = max([x for x in ws if x is not None], default=None)
             reps = [int(x["횟수"]) for x in sets.values() if x["횟수"].isdigit()]
@@ -474,7 +532,7 @@ def blocks(rows):
             except ValueError:
                 pass
             s = {"d": d, "dt": dt, "cyc": cyc or "-", "sets": sets, "top": top, "tot": tot, "vol": vol,
-                 "raw": raw, "e1": e1, "first": prev is None, "wtxt": "",
+                 "raw": raw, "e1": e1, "first": prev is None, "wtxt": "", "tag": tag,
                  "d_e1": None, "d_top": None, "d_tot": None, "d_vol": None}
             if prev:
                 s["d_e1"] = _diff(round(e1, 1) if e1 else None, round(prev["e1"], 1) if prev["e1"] else None)
@@ -491,8 +549,12 @@ def blocks(rows):
         elif len(out) > 1 and first["top"] is not None and last["top"] is not None:
             vv = f" · 볼륨 {(last['vol'] / first['vol'] - 1) * 100:+.0f}%" if first["vol"] and last["vol"] else ""
             summary = f"→ 첫 기록 대비 최고 무게 {_arrow(last['top'], first['top'], 'kg')}{vv} ({len(out)}회)"
-        yield {"day": day, "ex": ex, "base": base, "grip": grip.rstrip("]"),
-               "n": max(max(x["sets"]) for x in out), "sess": out, "summary": summary}
+        b = {"ex": base + (f" [{last['tag']}]" if last["tag"] else ""), "base": base, "grip": last["tag"],
+             "n": max(max(x["sets"]) for x in out), "sess": out, "summary": summary}
+        b["days"] = block_days(b)
+        b["day"] = b["days"][0] if b["days"] else "v22에만"
+        b["dlabel"] = f"{' · '.join(b['days'])}일차" if b["days"] else "v22에만"
+        yield b
 
 
 def _min(t):
@@ -508,7 +570,10 @@ def sessions(rows):
     by = OrderedDict()
     for r in sorted(rows, key=lambda r: r["날짜"]):
         by.setdefault((r["날짜"], r["일차"], r["사이클"]), []).append(r)
+    st = _start()
     for (d, day, cyc), rs in by.items():
+        if d < st:
+            day = f"v22 {day}"
         ts = sorted(m for m in (_min(r["시각"]) for r in rs) if m is not None)
         if not ts:
             yield {"d": d, "day": day, "cyc": cyc, "n": len(rs), "nt": 0}
@@ -529,7 +594,7 @@ def _sess_line(x):
 
 
 def cmd_time(a):
-    ss = [x for x in sessions(load()) if not a.day or x["day"] == a.day]
+    ss = [x for x in sessions(load()) if not a.day or x["day"] in (a.day, f"v22 {a.day}")]
     timed = [x for x in ss if x["nt"]]
     for x in ss:
         if x["nt"] or a.all:
@@ -541,30 +606,33 @@ def cmd_time(a):
     for x in timed:
         by.setdefault(x["day"], []).append(x["span"])
     print("\n일차별 평균 (첫 세트 ~ 마지막 세트): " + " · ".join(
-        f"{d}일차 {sum(v) / len(v):.0f}분({len(v)}회)" for d, v in sorted(by.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 99)))
+        f"{d}일차 {sum(v) / len(v):.0f}분({len(v)}회)" for d, v in sorted(by.items(), key=lambda kv: (kv[0].startswith("v22"), int(kv[0].split()[-1]) if kv[0].split()[-1].isdigit() else 99))))
 
 
 def cmd_show(a):
+    """--day N = 지금 14일 N일차에 있는 종목의 기록 전부(일차와 상관없이 이름 + 꼬리표 · v22 포함)"""
     allrows = load()
-    rows = [r for r in allrows
-            if (not a.day or disp_day(r) == a.day) and (not a.ex or a.ex in r["종목"])]
-    if not rows:
+    rows = [r for r in allrows if not a.ex or a.ex in r["종목"]]
+    bl = list(blocks(rows))
+    bl = day_blocks(bl, a.day) if a.day else card_order(bl)
+    if not bl:
         print("해당 기록 없음" + ("" if CSV.exists() else " — 세트기록.csv가 아직 없다"))
         return
     if a.day and not a.ex:
-        timed = [x for x in sessions([r for r in allrows if r["일차"] == a.day]) if x["nt"]]
+        st = _start()
+        timed = [x for x in sessions([r for r in allrows if r["일차"] == a.day and r["날짜"] >= st]) if x["nt"]]
         if timed:
             print("실제 운동 시간 (첫 세트 ~ 마지막 세트)")
             for x in timed:
                 print("  " + _sess_line(x))
-    for b in card_order(list(blocks(rows))):
+    for b in bl:
         n = b["n"]
         cw = max([6] + [_w(_cell(x)) for s in b["sess"] for x in s["sets"].values()])
         head = (_pad("날짜", 10) + _pad("사이클", 7) + "│ " + " ".join(_pad(f"{k}세트", cw) for k in range(1, n + 1))
                 + " │ " + _pad("추정1RM", 8, True) + _pad("최고", 6, True) + _pad("총횟수", 8, True)
                 + _pad("볼륨", 8, True) + " │ 지난번 대비")
         print()
-        print(f"■ {b['day']}일차 · {b['base']}" + (f"  ‹그립 {b['grip']}› — 같은 그립끼리 비교" if b["grip"] else ""))
+        print(f"■ {b['dlabel']} · {b['base']}" + (f"  ‹{b['grip']}› — 같은 그립 · 방식끼리 비교" if b["grip"] else ""))
         print("  " + head)
         print("  " + "─" * _w(head))
         prev = None

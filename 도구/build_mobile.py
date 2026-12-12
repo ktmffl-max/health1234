@@ -55,7 +55,7 @@ CYCLE_SHEET = re.compile(r"^사이클_(\d+)_")
 # 2026-12-14 v23 — 14일 루틴(2주 · 1주 월 = 1일차 · 일요일 7 · 14일차는 집). 사용자 2026-12-13 "응 이제 빌더 하자"
 CYCLE_LEN = 14   # 옛 v22: 10(2026-11-14 9일차 팔 날 신설 · 8세션 + 선택 2)
 # 14일 루틴 시작일 — 이 날 전 기록(v22 9 · 10일 사이클)은 일차 번호가 다르다. 지난번 비교는 이름 + 꼬리표로만 잇는다
-PROG_START = "2026-12-14"
+PROG_START = "2026-12-13"   # 14일 루틴 첫 기록일 — 12/13(일)은 1사이클 앞 0사이클 14일차(사용자 2026-12-13 "오늘거도"). 기준일(C78)은 12/14 그대로
 
 
 def cycle_days(wb):
@@ -2351,7 +2351,7 @@ function syncMark(date){ if(SDIRTY.indexOf(date)<0) SDIRTY.push(date); syncSaveS
    '[FST-7]'을 붙인다 — 3세트 기록과 한 표에서 비교되지 않게. 늘 FST-7인 종목(교대 없음)은 붙이지 않는다.
    그 날짜 사이클의 교대를 잠깐 얹어(VIEW_R · reAlt — 시간표와 같은 방식) 보고 바로 되돌린다 */
 function sTags(day,round,names){
-  const out={}, d=D.back&&D.back[day]; if(!d||d.rest||!round) return out;
+  const out={}, d=D.back&&D.back[day]; if(!d||d.rest||round==null) return out;
   const sv=VIEW_R; VIEW_R=round; reAlt();
   try{ names.forEach(n=>{ const e=allEx(d).find(x=>x.name===n); if(!e) return;
     const t=[]; const g=e.grip?gripOf(e):null; if(g&&g.t) t.push(g.t); else if(e.ftag) t.push(e.ftag);
@@ -2368,7 +2368,7 @@ function sTags(day,round,names){
 const TAGC={};
 function tagsFor(day,round){
   const k=day+"|"+round; if(TAGC[k]) return TAGC[k];
-  const d=D.back&&D.back[day]; if(!d||d.rest||!round) return (TAGC[k]={});
+  const d=D.back&&D.back[day]; if(!d||d.rest||round==null) return (TAGC[k]={});
   return (TAGC[k]=sTags(day,round,allEx(d).map(e=>e.name)));
 }
 /* 2026-12-14 14일 루틴 — 지난번은 일차와 상관없이 같은 이름 + 같은 꼬리표(그립 · FST-7)의 가장 최근 기록(사용자 2026-12-13).
@@ -2380,7 +2380,7 @@ const isOldD = d => d<PSTART;
 const tagKey = t => String(t||"").replace(/양손/g," ").replace(/[()·]/g," ").replace(/\s+/g," ").trim();
 function recTag(d,name){
   const x=SETS[d]; if(!x) return "";
-  if(!isOldD(d)) return (x.round?tagsFor(String(x.day),x.round)[name]:"")||"";
+  if(!isOldD(d)) return (x.round!=null?tagsFor(String(x.day),x.round)[name]:"")||"";
   const ot=D.oldTags&&D.oldTags[String(x.day)+"|"+(x.round||"")];
   let t=(ot&&ot[name])||"";
   const L=(x.ex&&x.ex[name])||[];
@@ -2389,7 +2389,7 @@ function recTag(d,name){
 }
 function sWarm(day,date){
   const c=cycDayOf(date); if(c) tagsFor(day,c.round);
-  for(const d in SETS) if(!isOldD(d)&&SETS[d].round) tagsFor(String(SETS[d].day),SETS[d].round);
+  for(const d in SETS) if(!isOldD(d)&&SETS[d].round!=null) tagsFor(String(SETS[d].day),SETS[d].round);
 }
 const sE1 = L => { let m=null; L.forEach(x=>{ const w=parseFloat(x.w), r=parseInt(x.r,10);
   if(/^\s*\d+(\.\d+)?\s*$/.test(x.w||"")&&w>0&&r>0){ const v=w*(1+r/30); if(m==null||v>m) m=v; } }); return m; };
@@ -2405,7 +2405,7 @@ const sCellTxt = x => !x||!Object.keys(x).length ? "·" : x.r ? `${x.w||"?"}×${
 function sHistHTML(day,name,date){
   const H=sHist(day,name,date,2), tag=(()=>{ const c=cycDayOf(date); return c?(tagsFor(day,c.round)[name]||""):""; })();
   if(!H.length) return `<div class="sl-prev dim">지난번 기록 없음${tag?` — ${esc(tag)} 차례는 이번이 처음`:""}</div>`;
-  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${+h.date.slice(5,7)}/${+h.date.slice(8)} · ${h.old?"v22 ":""}${h.round||"?"}사이클${h.old||h.day!==String(day)?` · ${esc(h.day)}일차`:""})</span> ${
+  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${+h.date.slice(5,7)}/${+h.date.slice(8)} · ${h.old?"v22 ":""}${h.round===0?"시작 전날":(h.round||"?")+"사이클"}${h.old||h.day!==String(day)?` · ${esc(h.day)}일차`:""})</span> ${
     h.sets.map(sCellTxt).map(esc).join(" · ")}${h.e1?` · 1RM ${h.e1.toFixed(1)}`:""}</div>`;
   return line(H[0],"지난번","")+(H[1]?line(H[1],"지지난번"," dim"):"");
 }
@@ -2413,7 +2413,7 @@ function sRowsOf(d){ const x=SETS[d], out=[]; if(!x) return out;
   const tg=isOldD(d)?((D.oldTags&&D.oldTags[String(x.day)+"|"+(x.round||"")])||{}):sTags(x.day,x.round,Object.keys(x.ex));
   for(const n in x.ex){ const t=tg[n], nm=t?`${n} [${t}]`:n;
     x.ex[n].forEach((s,i)=>{ if(Object.keys(s).length)
-      out.push([d,x.round||"",x.day||"",nm,i+1,s.w||"",s.r||"",s.ok?"O":"",s.t||""]); }); }
+      out.push([d,x.round!=null?x.round:"",x.day||"",nm,i+1,s.w||"",s.r||"",s.ok?"O":"",s.t||""]); }); }
   return out; }
 function sSync(){
   if(!SYNC_URL||!SDIRTY.length||syncBusy||!navigator.onLine) return;
@@ -2997,9 +2997,11 @@ try{ const o=localStorage.getItem(CAKEY); if(o) CANCHOR=o; }catch(e){}
 const CLEN=D.backOrder.length;
 function cycDayOf(t){
   if(!CANCHOR) return null;
-  const n=dayGap(t,CANCHOR); if(n<0) return null;
+  /* 2026-12-13 사용자 "오늘거도" — 기준일(1일차) 전이라도 14일 루틴 첫 기록일(D.progStart) 뒤면 거꾸로 센 일차 · 0사이클
+     (12/13 일 = 14일차). 그 전 날짜는 v22 — 일차 없음. 중량 칸(backWeekOf)은 기준일부터만 센다 */
+  const n=dayGap(t,CANCHOR); if(n<0&&(t<PSTART||n<-CLEN)) return null;
   const k=Math.floor(n/CLEN);
-  return {day:D.backOrder[n%CLEN], round:k+1, start:dayAdd(CANCHOR,k*CLEN)};
+  return {day:D.backOrder[((n%CLEN)+CLEN)%CLEN], round:k+1, start:dayAdd(CANCHOR,k*CLEN)};
 }
 /* ── 등 그립 회전 (2026-11-01) ── 엑셀 '사이클_그립회전'. 종목 · 세트는 그대로, 그립만 사이클마다 돈다.
    회전 = (오늘의 사이클 − 시작 사이클) ÷ 주기의 나머지. 시작 전에는 null — 시트 이름의 그립 그대로다.
@@ -3050,7 +3052,7 @@ function roundOfWeek(w){
 }
 function setCycToday(d){
   const i=D.backOrder.indexOf(d); if(i<0) return;
-  const t=ymd(new Date()), c=cycDayOf(t), r=c?c.round:1;
+  const t=ymd(new Date()), c=cycDayOf(t), r=c&&c.round>0?c.round:1;
   CANCHOR=dayAdd(t,-i-(r-1)*CLEN);
   try{ localStorage.setItem(CAKEY,CANCHOR); }catch(e){}
 }
@@ -3078,6 +3080,7 @@ function backCalHTML(){
 
   const today = cd ? (()=>{ const P=CPLAN[cd.day]||{}, rest=!P.n;
       return `<p><b style="color:${CACC(cd.day)||"var(--ink)"}">오늘 ${cd.day}일차 · ${esc(P.c||"휴식")}</b>${rest?"":` · ${P.n}세트 · ${P.m}분`}</p>
+        ${cd.round<1?`<p style="color:var(--mute)">14일 루틴 시작 전날 — ${+CANCHOR.slice(5,7)}/${+CANCHOR.slice(8)}(${DOWK(CANCHOR)})이 1사이클 1일차 ${esc(cShort("1"))}다</p>`:""}
         ${rest?"":`<button class="day-go" data-bcal="${cd.day}">${cd.day}일차 운동 보기</button>`}`; })()
     : CANCHOR&&dayGap(tKey,CANCHOR)<0
     ? `<p><b>사이클 시작 전</b> — ${+CANCHOR.slice(5,7)}/${+CANCHOR.slice(8)}(${DOWK(CANCHOR)})이 1일차 ${esc(cShort("1"))}다.</p>

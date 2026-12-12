@@ -182,7 +182,7 @@ def disp_day(r):
     return _MV.get((str(r["일차"]), r["종목"].split(" [")[0]), r["일차"])
 
 
-START = "2026-12-14"   # 14일 루틴 1일차 — 앱 D.progStart가 있으면 그 값
+START = "2026-12-13"   # 14일 루틴 첫 기록일(12/13 = 시작 전날 14일차 · 0사이클) — 앱 D.progStart가 있으면 그 값
 
 
 def _start():

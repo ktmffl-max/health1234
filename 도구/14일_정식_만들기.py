@@ -294,6 +294,28 @@ def main():
         st.Cells(r82, 4).Value2 = "← 디로드 주 날 수(2026-12-13 사용자 — 1주). 0이면 옛 방식: 디로드 = 사이클 하나 통째(위 두 칸이 디로드 사이클 번호)"
         st.Cells(4, 3).Value2 = FIRST_RUNG
 
+        # 2026-12-13 스트렝스 판정(사용자 "미달 혹은 달성 같은 거로 다음에 반영") — 증량기록 미달 칸에 '+' = 두 칸.
+        # 앱 stepOf와 같은 규칙: 공란 · O = 한 칸 · 미달 반복수 · X = 유지 · + = 스트렝스 초과(본운동도 달성)라 한 칸 더.
+        # 원래 수식 =IF(OR(D="",D="O"),A,C) 의 A(한 칸 오른 값)를 한 번 더 걸어 두 칸을 낸다
+        import re as _re
+        gr = wb.Worksheets("증량기록")
+        pat = _re.compile(r'^=IF\(OR\((\$?[A-Z]+\$?\d+)="",\1="O"\),(IF\(MOD\(ROW\(\)-\d+,\$[A-Z]\$\d+\)=0,'
+                          r'(\$?[A-Z]+\$?\d+)\+(\$[A-Z]\$\d+)\+\(MOD\(\3\+\4,5\)=4\),\3\)),\3\)$')
+        n_plus = 0
+        used = gr.UsedRange
+        for r in range(1, used.Row + used.Rows.Count):
+            for c in range(1, used.Column + used.Columns.Count):
+                f = gr.Cells(r, c).Formula
+                if not (isinstance(f, str) and f.startswith("=IF(OR(")):
+                    continue
+                m = pat.match(f)
+                if m:
+                    d, a, prev, inc = m.group(1), m.group(2), m.group(3), m.group(4)
+                    gr.Cells(r, c).Formula = (f'=IF({d}="+",{a}+{inc}+(MOD({a}+{inc},5)=4),'
+                                              f'IF(OR({d}="",{d}="O"),{a},{prev}))')
+                    n_plus += 1
+        print(f"  증량기록 '+' = 두 칸 수식 {n_plus}칸")
+
         try:
             wb.Windows(1).TabRatio = 0.976      # 시트 탭 넓게 · 가로 스크롤 막대 작게(사용자 2026-12-12)
         except Exception:

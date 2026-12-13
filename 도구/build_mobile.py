@@ -151,6 +151,8 @@ _RETIRED = {"prot", "incline"}
 # 사이클 4(17주차)에 60에서 다시 — 회차마다 +5 · 80에 닿으면 원래 +2(못 끼우는 값 +1). 쉬는 두 칸(15 · 16주차)은 80 그대로.
 # 엑셀 증량기록 AL32~AL52가 같은 식이다. 2026-11-25 사용자 — 사이클_종목교대 '4사이클부터' 줄은 지우고
 # 4일차 시트 3번에 핵 스쿼트를 따로 둠(1 레그 컬 → 2 등척 홀드 → 3 핵 스쿼트 · 홀드도 남김)
+# 2026-12-13 3주차 스트렝스 판정 — 이 줄의 [달성 · 미달 · 초과]가 그 종목 다음 사이클 칸을 정한다(앱 stepOf)
+SJ_NAMES = {"스쿼트 (3회)", "벤치프레스 (3회)", "데드리프트 (3회)", "시티드 바벨 밀리터리 프레스 (3회)"}
 RESTART = {"hack": {"hold": 15, "at": 17, "base": 60, "inc": 5, "cap": 80}}
 for _i, (_k, _ko, _d, _n) in enumerate(_ACC):
     if _k in _RETIRED:
@@ -320,7 +322,7 @@ KNEE = {
     ("12", "레그 프레스 (발 높게)"): _KP + _KN,
     ("12", "레그 익스텐션"): _KP + "맨 위 잠그지 않기 · " + _KN,
     # 2026-12-13 3주차 스트렝스 주
-    ("15", "스쿼트 (3회)"): "무릎 기간 · 아침 · 운동 중 0~1일 때만 이 무게 · 2 이상이면 금요일 정지 스쿼트 무게로 3 × 3 · 깊이는 통증 없는 데까지(세이프티) · " + _KN,
+    ("15", "스쿼트 (3회)"): "무릎 기간 · 아침 · 운동 중 0~1일 때만 이 무게 · 2 이상이면 금요일 정지 스쿼트 무게로(최대 반복 · 판정 안 함) 3 × 3 · 깊이는 통증 없는 데까지(세이프티) · " + _KN,
     ("19", "정지 스쿼트 (2초)"): "무릎 · 깊이는 통증 없는 데까지 · 바닥에서 튕기지 않기 · " + _KN,
     # 2026-12-13 저녁 3주차 볼륨 채움 — 1 · 2주 같은 종목과 같은 말
     ("15", "레그 프레스"): "무릎 · 바닥에서 튕기지 않기 · " + _KN,
@@ -759,6 +761,9 @@ def parse_day(ws, wsf=None):
                     if m2 and m2.group(2) else None
                 if k2:
                     item["lift"], item["pct"] = k2, float(m2.group(2))
+                    # 2026-12-13 스트렝스 판정(사용자 "미달 · 달성으로 다음에 반영") — 무거운 3회 넷만
+                    if item["name"] in SJ_NAMES:
+                        item["sj"] = True
             (current[1] if current else flat).append(item)
         r += 1
 
@@ -2584,10 +2589,21 @@ function sExport(){
   Object.keys(SETS).sort().forEach(d=>{ sRowsOf(d).forEach(r=>out.push(r.join("\t"))); });
   return out.join("\n");
 }
-const isDone = v => v===""||/^[oO○]$/.test(v);        /* 엑셀: OR(칸="",칸="O") */
-const missed = (k,c) => !isDone(logVal(c,k));
+const isDone = v => v===""||/^[oO○+]$/.test(v);        /* 엑셀: OR(칸="",칸="O",칸="+") */
+/* 2026-12-13 3주 사이클 스트렝스 판정(사용자 "미달 혹은 달성 같은 거로 다음에 반영") — 한 사이클 · 한 종목의 다음 칸 걸음 수.
+   본운동(1주) 결과 = logVal(c,k) · 스트렝스 주 무거운 3회 판정 = logVal(c,k+"S")(이 폰에만 · 엑셀 칸 없음):
+     스트렝스 미달 → 0(유지) · 스트렝스 초과(마지막 세트 6회+) → 본운동 달성이면 2 · 미달이었으면 1 ·
+     스트렝스 달성 · 미기록 → 본운동대로(달성 1 · 미달 0). 엑셀 미달 칸에 '+'를 적으면 2(두 결과를 합친 값) */
+function stepOf(k,c){
+  const m=logVal(c,k), s=logVal(c,k+"S");
+  if(s!==""&&!isDone(s)) return 0;
+  if(s==="+") return isDone(m)?2:1;
+  if(m==="+") return 2;
+  return isDone(m)?1:0;
+}
+const missed = (k,c) => stepOf(k,c)===0;
 /* w사이클 중량 = 시작 + 증량폭 × (그 앞에서 증량된 사이클 수). 미달한 사이클은 다음으로 안 올린다 */
-function stepsTo(k,w){ let n=0; for(let c=1;c<w;c++) if(!missed(k,c)) n++; return n; }
+function stepsTo(k,w){ let n=0; for(let c=1;c<w;c++) n+=stepOf(k,c); return n; }
 /* 사다리를 한 칸씩 걸어 올라간다. 못 끼우는 값을 만나면 그 자리에서 1kg 올리고
    다음 칸은 올린 값에서 이어지므로, 시작중량 + 폭 × 칸수로는 재현되지 않는다 —
    엑셀 증량기록도 같은 방식이라 두 곳이 같은 숫자를 내려면 여기서도 걸어야 한다 */
@@ -2607,6 +2623,7 @@ function ladder(k,w,base){
        그 앞 칸 미달도 본다(엑셀 증량기록 같은 식) */
     if(L.lb===2&&c-2>f0-1&&missed(k,c-2)) continue;
     if((c-f0)%ev===0) v=R(v+L.inc);          /* 주기가 2면 격주에만 오른다(프레스) */
+    if(stepOf(k,c-1)===2) v=R(v+L.inc);      /* 스트렝스 초과 — 한 칸 더(2026-12-13) */
   }
   return v;
 }
@@ -2711,8 +2728,28 @@ function liftCard(key,week,sets,name){
 /* 본세트 결과 한 줄 — 세션 끝나고 그 자리에서 적는다. 증량 탭의 카드와 같은 저장소다 */
 function liftLogHTML(key,week){
   const dl=deloadNote(key,week), held=missRun(key,week)>0;
+  const sj=logVal(week,key+"S");
   return `<div class="lift-log"><div class="lift-log-h">이번 칸 결과 <span>· ${week}주차 칸${
-      held?` · 앞 주 미달로 중량 유지`:""}</span>${dl?`<em>${esc(dl)}</em>`:""}</div>${logCtl(key,week)}</div>`;
+      held?` · 앞 주 미달로 중량 유지`:""}${sj?` · 스트렝스 판정 ${sj==="+"?"초과":isDone(sj)?"달성":"미달"} → 다음 ${SJW(stepOf(key,week))}`:""}</span>${dl?`<em>${esc(dl)}</em>`:""}</div>${logCtl(key,week)}</div>`;
+}
+/* 스트렝스 판정 조각(2026-12-13) — [달성] [미달] [초과 6회+] · 저장은 LOG[c][k+"S"] · 같은 버튼을 다시 누르면 비운다 */
+const SJW = n => n===2?"+2칸":n===1?"+1칸":"유지";
+function sjCtl(k,c){
+  const s=logVal(c,k+"S");
+  return `<div class="seg" data-logk="${k}S" data-logc="${c}">
+    <button class="${s==="O"?'on ok':''}" data-logv="O">달성</button>
+    <button class="${s!==""&&!isDone(s)?'on bad':''}" data-logv="X">미달</button>
+    <button class="${s==="+"?'on ok':''}" data-logv="+">초과 6회+</button></div>`;
+}
+function sjNote(k,c){
+  const m=logVal(c,k), s=logVal(c,k+"S"), st=stepOf(k,c), nx=workWeight(k,c+1);
+  const mt = m===""?"미기록(달성으로 침)":isDone(m)?"달성":"미달";
+  return `1주 본운동 ${mt}${s?"":" · 판정 전"} → 다음 사이클 <b>${SJW(st)}</b> (${fmt(nx)}kg)`;
+}
+function sjHTML(k,c){
+  return `<div class="lift-log"><div class="lift-log-h">스트렝스 판정 <span>· ${c}주차 칸 · 마지막 세트는 최대 반복(깨끗한 반복만 · 6회에서 멈춤)</span></div>
+    ${sjCtl(k,c)}
+    <p style="margin:6px 0 0;font-size:13px;color:var(--mute)">미달 = 3회 세트를 못 채움 → 다음 사이클 유지 · 초과 = 마지막 세트 6회 이상 → 본운동도 달성이면 +2칸(미달이었으면 +1칸) · 달성 = 본운동 결과대로<br>${sjNote(k,c)}</p></div>`;
 }
 /* 한 종목 · 한 사이클 기록 조각 — [달성] [미달 N회]. 같은 버튼을 다시 누르면 비운다(미기록) */
 function logCtl(k,c){
@@ -2785,6 +2822,7 @@ function exHTML(e,prefix,sets,timed){
     ${pctRampHTML(e,prefix,n)}
     ${micHTML(e,key,w)}
     ${e.trk&&LIFT[e.lift]&&!dlOn()?liftLogHTML(e.lift,week):""}
+    ${e.sj&&LIFT[e.lift]&&!dlOn()?sjHTML(e.lift,week):""}
     ${setLogHTML(e,n)}
     ${e.memo?`<div class="ex-memo">${esc(e.memo)}</div>`:""}
     ${e.alt?`<details><summary>대체 종목</summary><p>${esc(e.alt)}</p></details>`:""}</article>`;
@@ -3456,7 +3494,7 @@ function progressHTML(week){
     ${(()=>{ const row = k => { const dl=deloadNote(k,c), L=LIFT[k], nx=L.acc?nextUp(k,c):0;
       return `<div class="log-row" style="--accent:${L.accent}">
       <div class="log-l"><b>${esc(L.ko)}</b><span class="num">${kgOf(k,c)} × ${L.reps}회 × ${L.sets}세트${
-        missRun(k,c)>0?" · 앞 주 미달로 유지":""}${L.acc&&L.every>1?` · ${L.every}주마다${nx?` · 다음 ${nx}주차`:""}`:""}</span>${dl?`<em>${esc(dl)}</em>`:""}</div>
+        missRun(k,c)>0?" · 앞 주 미달로 유지":""}${logVal(c,k+"S")?` · 스트렝스 판정 → 다음 ${SJW(stepOf(k,c))}`:""}${L.acc&&L.every>1?` · ${L.every}주마다${nx?` · 다음 ${nx}주차`:""}`:""}</span>${dl?`<em>${esc(dl)}</em>`:""}</div>
       ${logCtl(k,c)}</div>`; };
       const days=D.backOrder.filter(d=>acc.some(k=>LIFT[k].day===d));
       return keys.map(row).join("") + days.map(d=>
@@ -3472,18 +3510,20 @@ function progressHTML(week){
       <input class="log-in wide" type="text" data-logf="memo" data-logc="${c}" value="${escAttr(logVal(c,"memo"))}" placeholder="—"></div>
   </section>`;
 
-  const mark = v => v==="" ? "" : isDone(v) ? `<i class="lm ok">달성</i>`
+  const smark = v => v==="" ? "" : v==="+" ? `<i class="lm ok">S초과</i>` : isDone(v) ? `<i class="lm ok">S달성</i>` : `<i class="lm bad">S미달</i>`;
+  const mark = v => v==="" ? "" : v==="+" ? `<i class="lm ok">+2칸</i>` : isDone(v) ? `<i class="lm ok">달성</i>`
     : `<i class="lm bad">${/^\d+$/.test(v)?v+"회":"미달"}</i>`;
   const rows=[];
   for(let w=WBASE;w<=WLAST;w++){
     const j=logVal(w,"joint"), f=logVal(w,"fat");
     rows.push(`<tr data-logrow="${w}" style="${w===week?'background:var(--raised)':''}"><td class="num">${w}</td>`+
-      keys.map(k=>`<td class="num">${w<(LIFT[k].from||WBASE)?"—":fmt(workWeight(k,w))+mark(logVal(w,k))}</td>`).join("")+
+      keys.map(k=>`<td class="num">${w<(LIFT[k].from||WBASE)?"—":fmt(workWeight(k,w))+mark(logVal(w,k))+smark(logVal(w,k+"S"))}</td>`).join("")+
       `<td class="num">${esc(f)}${j?`<i class="lm bad">${esc(j)}</i>`:""}</td></tr>`);
   }
   const mine=phoneOnly(), lines=logLines();
   return `<h2 class="daytitle">증량 기록</h2>
   <p class="daysub">엑셀 증량기록과 같은 규칙 — 달성·공란은 다음 주에 오르고, 미달을 적으면 그 중량을 한 번 더 든다.
+    3주차 스트렝스 판정(무거운 3회 줄)이 미달이면 유지 · 초과(마지막 세트 6회+)면 한 칸 더 — 엑셀 미달 칸엔 합친 값(+ = 두 칸).
     위 −/+ 로 주차를 옮긴다. 기억으로 소급해 채우지 말 것.${bk
       ? ` ${CLEN}일 사이클마다 한 칸씩 오른다 — 올리기 전에 이 칸의 결과를 먼저 적는다.`
       : ""}</p>
@@ -3504,8 +3544,11 @@ function logLines(){
   const keys=Object.keys(LIFT), out=[];
   for(let c=WBASE;c<=WLAST;c++){
     const p=[];
-    keys.forEach(k=>{ const v=logVal(c,k); if(v==="") return;
-      p.push(LIFT[k].ko+" "+(isDone(v)?"O":(/^\d+$/.test(v)?v+"회":"X"))); });
+    keys.forEach(k=>{ const v=logVal(c,k), s=logVal(c,k+"S"); if(v===""&&s==="") return;
+      /* 엑셀 미달 칸에 옮길 값 — 스트렝스 판정까지 합친 것(+ = 2칸 · O = 1칸 · X = 유지) */
+      const st=stepOf(k,c);
+      p.push(LIFT[k].ko+" "+(s===""?(v==="+"?"+":isDone(v)?"O":(/^\d+$/.test(v)?v+"회":"X")):(st===2?"+":st===1?"O":"X"))+
+        (s?` (스트렝스 ${s==="+"?"초과":isDone(s)?"달성":"미달"})`:"")); });
     for(const f in LOGF){ const v=logVal(c,f); if(v) p.push(LOGF[f]+" "+v); }
     if(p.length) out.push(`${c}사이클${cycleDate(c)?" ("+cycleDate(c)+")":""} · `+p.join(" · "));
   }
@@ -3516,7 +3559,7 @@ function phoneOnly(){
   const items=[];
   Object.keys(LOG).map(Number).sort((a,b)=>a-b).forEach(c=>{ for(const f in LOG[c]){
     const x=xlVal(c,f), v=LOG[c][f];
-    const name=LIFT[f]?LIFT[f].ko:LOGF[f]||f;
+    const name=LIFT[f]?LIFT[f].ko:(/S$/.test(f)&&LIFT[f.slice(0,-1)])?LIFT[f.slice(0,-1)].ko+" 스트렝스 판정":LOGF[f]||f;
     items.push(`${c}사이클 ${name} — ${v===""?"비움":(LIFT[f]&&isDone(v))?"달성(O)":v}${x?` (엑셀에는 ${x})`:""}`);
   }});
   return items;
@@ -3975,6 +4018,7 @@ function tmRec(e){
   if(e.mic&&!e.trk){ const key=mode+"|"+tab+"|"+e.name;
     return micHTML(e,key,OV.ex[key]?OV.ex[key].w:e.w).replace(/data-mic/g,"data-tmic"); }
   const k=e.lift;
+  if(e.sj&&k&&LIFT[k]&&!dlOn()) return (`<div class="tm-rec-h">스트렝스 판정 · ${week}주차 칸 · 마지막 세트 최대(6회에서 멈춤)</div>`+sjCtl(k,week)).replace(/data-log/g,"data-tlog");
   if(!k||!LIFT[k]||e.lo||e.pct||!(e.w==="위 참조"||e.trk)||dlOn()) return "";
   return (`<div class="tm-rec-h">이번 칸 결과 · ${week}주차 칸</div>`+logCtl(k,week)).replace(/data-log/g,"data-tlog");
 }
@@ -4337,7 +4381,7 @@ function bindEdits(){
   /* 증량 기록 — 달성/미달 토글, 미달 반복수, 피로 0~5, 관절·메모 */
   document.querySelectorAll("[data-logv]:not([data-logf])").forEach(b=>{ b.onclick=()=>{
     const seg=b.closest(".seg"), k=seg.dataset.logk, c=seg.dataset.logc, v=b.dataset.logv;
-    const cur=logVal(c,k), same = v==="O" ? (cur!==""&&isDone(cur)) : (cur!==""&&!isDone(cur));
+    const cur=logVal(c,k), same = v==="+" ? cur==="+" : v==="O" ? (cur!==""&&isDone(cur)&&(cur!=="+"||!/S$/.test(k))) : (cur!==""&&!isDone(cur));
     setLog(c,k, same?"":v); render();
     if(!same&&v==="X"){ const i=document.querySelector(`.seg[data-logk="${k}"][data-logc="${c}"] input`); if(i) i.focus(); }
   }; });
@@ -4518,7 +4562,7 @@ document.getElementById("tm").addEventListener("click",ev=>{
     return micGo(up?mb.dataset.tmic:mb.dataset.tmicdn, up?1:-1, document.querySelector("#tm-meta [data-tmw]")); }
   const lb=ev.target.closest("[data-tlogv]");
   if(lb){ const seg=lb.closest(".seg"), k=seg.dataset.tlogk, c=seg.dataset.tlogc, v=lb.dataset.tlogv;
-    const cur=logVal(c,k), same = v==="O" ? (cur!==""&&isDone(cur)) : (cur!==""&&!isDone(cur));
+    const cur=logVal(c,k), same = v==="+" ? cur==="+" : v==="O" ? (cur!==""&&isDone(cur)&&(cur!=="+"||!/S$/.test(k))) : (cur!==""&&!isDone(cur));
     setLog(c,k, same?"":v); render(); tmPaint();
     if(!same&&v==="X"){ const i=document.querySelector("#tm-rec input"); if(i) i.focus(); } }
 });

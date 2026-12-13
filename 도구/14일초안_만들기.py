@@ -590,6 +590,15 @@ GRIP_PLAN = [
  ("D13_토_가슴등2", "원암 덤벨 로우", (8, "원암 덤벨 로우"), 0, {}, True, "v22 8일차 그대로 · 2사이클 주기 · 늘 원암(덤벨)."),
  ("D13_토_가슴등2", "암풀다운", (3, "암풀다운"), 1, {}, True, "3일차 것을 한 칸 밀었다 — 한 사이클에 바 · 로프 하나씩."),
 ]
+# 2026-12-13 회전 둘로(사용자 "그냥 회전 둘로 가자") — 3주 사이클에서 셋 회전이면 한 그립이 9주에 한 번이라,
+# 다른 날 이미 고정으로 하는 그립은 회전에서 빼고 남은 둘만 번갈아(6주에 한 번). 밀기(shift) 뒤 칸 번호로 고른다 — 앞 칸 = 홀수 사이클.
+#   해머 로우: 오버 넓게(상) ↔ 뉴트럴 원암(하) — 셋째 칸 오버는 13 · 16일차 고정과 같음
+#   케이블 로우: 언더 원암(하) ↔ 오버 와이드(상) — 뉴트럴은 18일차 고정
+#   풀업: 친업(하) ↔ 패럴렐(중) — 오버는 16일차 고정 · 친업이 홀수(홀수 = 해머 오버 상 · 케이블 언더 하 · 친업 하 / 짝수 = 해머 원암 하 · 케이블 오버 상 · 패럴렐 중 —
+#         사이클별 상/중/하가 덜 출렁이는 배치. 패럴렐 홀수로 하면 하부가 32 ~ 44%로 출렁였다). 1 · 2사이클 9일차는 풀업과 랫풀다운 FST-7이 같은 그립(언더 · 뉴트럴)
+PICK = {("D03_수_등A", "해머 스트랭스 로우"): [0, 1],
+        ("D03_수_등A", "케이블 로우"): [0, 1],
+        ("D09_화_가슴등1", "풀업 (어시스트 가능)"): [2, 0]}
 # 회전 없는 등 종목 — 펼친 표 비율에만 넣는다. (시트, 종목, 이름 뒤 표시, 늘 같은 그립 · 판정)
 FIXED = [("D03_수_등A", "하이로우 머신", "회전 손잡이", "오버 (회전 손잡이) · 중"),     # v22 3일차 — 중부 고정
          ("D03_수_등A", "인클라인 덤벨 로우", "고정", "오버 넓게 · 상"),   # 2026-12-11 사용자: 반내전 45°는 불필요(팔꿈치 같음)
@@ -640,11 +649,15 @@ for sh, name, key, shift, over, keep_arm, memo in GRIP_PLAN:
         cells[i] = t_
     js = [j for _, j in jd]
     cells, js = cells[shift:] + cells[:shift], js[shift:] + js[:shift]
+    pk = PICK.get((sh, name))
+    if pk:
+        cells, js, per = [cells[i] for i in pk], [js[i] for i in pk], len(pk)
+        memo = memo + " [2026-12-13 회전 둘로(사용자) — 다른 날 고정으로 하는 그립은 빼고 둘만 번갈아 · 6주에 한 번 · 홀수 사이클 = 앞 칸]"
     arm = v["arm"] if keep_arm else None
     day = int(sh[1:3])
     vals = [day, name, per] + cells + [None] * (3 - per) + [
         memo, arm, f"v22 {key[0]}일차 {key[1]}" + ({1: " · 한 칸 밀기", 2: " · 두 칸 밀기"}.get(shift, "")), v["memo"]]
-    changed = bool(shift or over or (v["arm"] and not keep_arm))
+    changed = bool(shift or over or pk or (v["arm"] and not keep_arm))
     for c, val in enumerate(vals, 1):
         cell = g.cell(r, c, val); cell.font = f_norm; cell.border = box
         cell.alignment = Alignment(vertical="top", wrap_text=c in (4, 5, 6))
@@ -684,7 +697,9 @@ r += 1
 for d, rot, ea, eb, mm in VG_ORDER:
     if int(d) != 3:      # 초안 3일차 = v22 3일차 그대로. 다른 일차 줄이 v22에 생기면 여기서 짝을 정할 것
         sys.exit(f"[중단] v22 {GS} 회전별 순서 바꾸기 {d}일차 줄 — 초안 어느 일차인지 정해 둘 것.")
-    for c, val in enumerate([3, rot, ea, eb, "v22 3일차 그대로 — " + str(mm)], 1):
+    mm2 = ("2026-12-13 회전 둘로 — 회전 칸은 종목 B(케이블 로우)의 회전 번호: 1 = 홀수 사이클(케이블 로우 언더 원암 · 해머 로우 오버 차례). "
+           "랫풀다운 → 해머 로우(상) → 케이블 로우 언더 원암(하) → 인클라인 덤벨 로우(상) → 암풀다운(하). [v22] " + str(mm))
+    for c, val in enumerate([3, rot, ea, eb, mm2], 1):
         cell = g.cell(r, c, val); cell.font = f_norm; cell.border = box
     r += 1
 

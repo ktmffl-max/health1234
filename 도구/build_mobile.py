@@ -2218,12 +2218,15 @@ applyAlt();
    일차 시트 순서(ex0)를 원본으로 쥐고 매번 거기서 다시 만든다 — 사이클이 넘어가면 저절로 원래대로 */
 function applyOrd(){
   const G=D.gripRot, O=(G&&G.order)||[]; if(!O.length) return;
-  const r=altRound(), rot=(r!=null&&r>=G.start)?((r-G.start)%3)+1:null;
+  /* 2026-12-13 — 회전 번호는 gripOf와 같은 셈(시작 사이클 앞도 거꾸로 이어서 · 전엔 r>=start만 봐서 1 · 2사이클에 안 걸렸다)이고,
+     그 줄 종목 B(없으면 A)의 회전 주기로 나눈다(회전 둘로 · 케이블 로우 주기 2 → 홀수 사이클이 회전 1) */
+  const r=altRound(), k=r!=null?((r-G.start)%6+6)%6:null;
+  const perOf = o => { const w=(G.rows||[]).find(x=>String(x[0])===String(o[0])&&(x[1]===o[3]||x[1]===o[2])); return w?w[2]:3; };
   const days={}; O.forEach(o=>{ (days[o[0]]=days[o[0]]||[]).push(o); });
   for(const d in days){ const day=D.back[d]; if(!day||day.rest) continue;
     if(!day.ex0){ day.ex0=day.ex.slice(); day.ex0.forEach(e=>{ e.n0=e.n; }); }
     const ex=day.ex0.slice(); ex.forEach(e=>{ e.n=e.n0; });
-    days[d].forEach(o=>{ if(o[1]!==rot) return;
+    days[d].forEach(o=>{ if(k==null||o[1]!==(k%perOf(o))+1) return;
       const i=ex.findIndex(e=>e.name===o[2]), j=ex.findIndex(e=>e.name===o[3]); if(i<0||j<0) return;
       const t=ex[i]; ex[i]=ex[j]; ex[j]=t; const n=ex[i].n; ex[i].n=ex[j].n; ex[j].n=n; });
     day.ex=ex; }
@@ -3137,7 +3140,7 @@ function gripOf(e){
   if(e.grip.a!=null) arm = /^(오버|뉴트럴|패럴렐)/.test(g) ? "양손" : ((k+e.grip.a)%2 ? "원암" : "양손");
   else arm = /원암/.test(g) ? "원암" : /양손/.test(g) ? "양손" : null;
   const cue=(e.grip.c&&e.grip.c[k%e.grip.p])||"";
-  return {n:(k%3)+1, g:g, arm:arm, ax:e.grip.a!=null, t:(e.grip.a!=null ? g+" · "+arm : g), cue:cue};
+  return {n:(k%e.grip.p)+1, g:g, arm:arm, ax:e.grip.a!=null, t:(e.grip.a!=null ? g+" · "+arm : g), cue:cue};
 }
 /* 원암 차례면 수행 시간 2배(좌우) · 최소 120초(2026-11-01 사용자 — 원암 레터럴 · 리버스 플라이와 같은 선).
    회전표 종목이 원암인 사이클에만 건다. 원래 원암 종목(시트 초가 좌우 기준)은 원암 차례면 120초 이상,

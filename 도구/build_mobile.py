@@ -153,6 +153,8 @@ _RETIRED = {"prot", "incline"}
 # 4일차 시트 3번에 핵 스쿼트를 따로 둠(1 레그 컬 → 2 등척 홀드 → 3 핵 스쿼트 · 홀드도 남김)
 # 2026-12-13 3주차 스트렝스 판정 — 이 줄의 [달성 · 미달 · 초과]가 그 종목 다음 사이클 칸을 정한다(앱 stepOf)
 SJ_NAMES = {"스쿼트 (3회)", "벤치프레스 (3회)", "데드리프트 (3회)", "시티드 바벨 밀리터리 프레스 (3회)"}
+# 무릎 2 이상인 날 — 판정 칸 [무릎 2+]를 누르면 그날만 이 비율(금요일 정지 스쿼트와 같은 × 0.8)로 · 판정 없음(사용자 2026-12-13 "그날에만 판정 없게")
+SJ_KNEE = {"스쿼트 (3회)": 0.8}
 RESTART = {"hack": {"hold": 15, "at": 17, "base": 60, "inc": 5, "cap": 80}}
 for _i, (_k, _ko, _d, _n) in enumerate(_ACC):
     if _k in _RETIRED:
@@ -322,7 +324,7 @@ KNEE = {
     ("12", "레그 프레스 (발 높게)"): _KP + _KN,
     ("12", "레그 익스텐션"): _KP + "맨 위 잠그지 않기 · " + _KN,
     # 2026-12-13 3주차 스트렝스 주
-    ("15", "스쿼트 (3회)"): "무릎 기간 · 아침 · 운동 중 0~1일 때만 이 무게 · 2 이상이면 금요일 정지 스쿼트 무게로(최대 반복 · 판정 안 함) 3 × 3 · 깊이는 통증 없는 데까지(세이프티) · " + _KN,
+    ("15", "스쿼트 (3회)"): "무릎 기간 · 아침 · 운동 중 0~1일 때만 이 무게 · 2 이상이면 아래 판정 칸 [무릎 2+] — 무게가 정지 스쿼트 무게로 바뀌고 그날만 판정 없음 3 × 3 · 깊이는 통증 없는 데까지(세이프티) · " + _KN,
     ("19", "정지 스쿼트 (2초)"): "무릎 · 깊이는 통증 없는 데까지 · 바닥에서 튕기지 않기 · " + _KN,
     # 2026-12-13 저녁 3주차 볼륨 채움 — 1 · 2주 같은 종목과 같은 말
     ("15", "레그 프레스"): "무릎 · 바닥에서 튕기지 않기 · " + _KN,
@@ -764,6 +766,8 @@ def parse_day(ws, wsf=None):
                     # 2026-12-13 스트렝스 판정(사용자 "미달 · 달성으로 다음에 반영") — 무거운 3회 넷만
                     if item["name"] in SJ_NAMES:
                         item["sj"] = True
+                        if item["name"] in SJ_KNEE:
+                            item["kneePct"] = SJ_KNEE[item["name"]]
             (current[1] if current else flat).append(item)
         r += 1
 
@@ -2595,7 +2599,7 @@ const isDone = v => v===""||/^[oO○+]$/.test(v);        /* 엑셀: OR(칸="",�
      스트렝스 미달 → 0(유지) · 스트렝스 초과(마지막 세트 6회+) → 본운동 달성이면 2 · 미달이었으면 1 ·
      스트렝스 달성 · 미기록 → 본운동대로(달성 1 · 미달 0). 엑셀 미달 칸에 '+'를 적으면 2(두 결과를 합친 값) */
 function stepOf(k,c){
-  const m=logVal(c,k), s=logVal(c,k+"S");
+  const m=logVal(c,k), s0=logVal(c,k+"S"), s=s0==="K"?"":s0;   /* K = 무릎 날 · 판정 없음(본운동대로) */
   if(s!==""&&!isDone(s)) return 0;
   if(s==="+") return isDone(m)?2:1;
   if(m==="+") return 2;
@@ -2730,25 +2734,31 @@ function liftLogHTML(key,week){
   const dl=deloadNote(key,week), held=missRun(key,week)>0;
   const sj=logVal(week,key+"S");
   return `<div class="lift-log"><div class="lift-log-h">이번 칸 결과 <span>· ${week}주차 칸${
-      held?` · 앞 주 미달로 중량 유지`:""}${sj?` · 스트렝스 판정 ${sj==="+"?"초과":isDone(sj)?"달성":"미달"} → 다음 ${SJW(stepOf(key,week))}`:""}</span>${dl?`<em>${esc(dl)}</em>`:""}</div>${logCtl(key,week)}</div>`;
+      held?` · 앞 주 미달로 중량 유지`:""}${sj?` · 스트렝스 판정 ${sj==="K"?"무릎 날(없음)":sj==="+"?"초과":isDone(sj)?"달성":"미달"} → 다음 ${SJW(stepOf(key,week))}`:""}</span>${dl?`<em>${esc(dl)}</em>`:""}</div>${logCtl(key,week)}</div>`;
 }
 /* 스트렝스 판정 조각(2026-12-13) — [달성] [미달] [초과 6회+] · 저장은 LOG[c][k+"S"] · 같은 버튼을 다시 누르면 비운다 */
 const SJW = n => n===2?"+2칸":n===1?"+1칸":"유지";
-function sjCtl(k,c){
-  const s=logVal(c,k+"S");
+function sjCtl(k,c,e){
+  const s=logVal(c,k+"S"), kn=!!(e&&e.kneePct);
+  if(s==="K") return `<div class="seg" data-logk="${k}S" data-logc="${c}">
+    <button class="on bad" data-logv="K">무릎 2+ · 오늘 판정 없음 (다시 누르면 취소)</button></div>`;
   return `<div class="seg" data-logk="${k}S" data-logc="${c}">
     <button class="${s==="O"?'on ok':''}" data-logv="O">달성</button>
     <button class="${s!==""&&!isDone(s)?'on bad':''}" data-logv="X">미달</button>
-    <button class="${s==="+"?'on ok':''}" data-logv="+">초과 6회+</button></div>`;
+    <button class="${s==="+"?'on ok':''}" data-logv="+">초과 6회+</button>${kn?`
+    <button data-logv="K">무릎 2+</button>`:""}</div>`;
 }
 function sjNote(k,c){
   const m=logVal(c,k), s=logVal(c,k+"S"), st=stepOf(k,c), nx=workWeight(k,c+1);
   const mt = m===""?"미기록(달성으로 침)":isDone(m)?"달성":"미달";
   return `1주 본운동 ${mt}${s?"":" · 판정 전"} → 다음 사이클 <b>${SJW(st)}</b> (${fmt(nx)}kg)`;
 }
-function sjHTML(k,c){
+function sjHTML(k,c,e){
+  if(logVal(c,k+"S")==="K") return `<div class="lift-log"><div class="lift-log-h">스트렝스 판정 <span>· ${c}주차 칸</span></div>
+    ${sjCtl(k,c,e)}
+    <p style="margin:6px 0 0;font-size:13px;color:var(--mute)">무릎 2 이상 — 오늘은 정지 스쿼트 무게 <b>${exW(e)}</b>로 같은 ${e.s} × ${esc(e.r)} · 최대 반복 안 함 · 판정 없음<br>${sjNote(k,c)}</p></div>`;
   return `<div class="lift-log"><div class="lift-log-h">스트렝스 판정 <span>· ${c}주차 칸 · 마지막 세트는 최대 반복(깨끗한 반복만 · 6회에서 멈춤)</span></div>
-    ${sjCtl(k,c)}
+    ${sjCtl(k,c,e)}
     <p style="margin:6px 0 0;font-size:13px;color:var(--mute)">미달 = 3회 세트를 못 채움 → 다음 사이클 유지 · 초과 = 마지막 세트 6회 이상 → 본운동도 달성이면 +2칸(미달이었으면 +1칸) · 달성 = 본운동 결과대로<br>${sjNote(k,c)}</p></div>`;
 }
 /* 한 종목 · 한 사이클 기록 조각 — [달성] [미달 N회]. 같은 버튼을 다시 누르면 비운다(미기록) */
@@ -2766,9 +2776,12 @@ const escAttr = t => esc(t).replace(/"/g,"&quot;");
 /* 백오프 행의 중량 — 톱세트 − lo(kg) 또는 톱세트 × pct(1kg 반올림 · 엑셀 MROUND와 같다).
    엑셀 캐시값이 아니라 지금 주차에서 낸다 */
 /* 추적 보조 종목(해머 로우 · 인클라인 머신)은 그 줄 자체가 리프트다 — 사다리 값 그대로 */
+/* 2026-12-13 스쿼트 (3회) — 판정 칸 [무릎 2+](K)를 누른 칸은 그날만 정지 스쿼트 비율 */
+const kneeOn = e => !!(e&&e.kneePct&&e.lift&&logVal(week,e.lift+"S")==="K");
+const pctOf = e => kneeOn(e) ? e.kneePct : e.pct;
 const exW = e => (e.trk&&LIFT[e.lift]) ? (workWeight(e.lift,week)===0 ? "빈 바" : fmt(workWeight(e.lift,week))+"kg")
   : ((e.lo||e.pct)&&e.lift&&LIFT[e.lift])
-  ? fmt(Math.max(20, e.pct ? Math.round(workWeight(e.lift,week)*e.pct)
+  ? fmt(Math.max(20, e.pct ? Math.round(workWeight(e.lift,week)*pctOf(e))
                            : workWeight(e.lift,week)-e.lo))+"kg" : e.w;
 /* 비율 램프(웜업 계획의 pctOf — 8일차 2번 바벨 · 4일차 핵 스쿼트) — 타이머와 카드 표가 같은 계산을 쓴다 (2026-11-09) */
 function pctRamp(x,e){
@@ -2822,7 +2835,7 @@ function exHTML(e,prefix,sets,timed){
     ${pctRampHTML(e,prefix,n)}
     ${micHTML(e,key,w)}
     ${e.trk&&LIFT[e.lift]&&!dlOn()?liftLogHTML(e.lift,week):""}
-    ${e.sj&&LIFT[e.lift]&&!dlOn()?sjHTML(e.lift,week):""}
+    ${e.sj&&LIFT[e.lift]&&!dlOn()?sjHTML(e.lift,week,e):""}
     ${setLogHTML(e,n)}
     ${e.memo?`<div class="ex-memo">${esc(e.memo)}</div>`:""}
     ${e.alt?`<details><summary>대체 종목</summary><p>${esc(e.alt)}</p></details>`:""}</article>`;
@@ -3510,7 +3523,7 @@ function progressHTML(week){
       <input class="log-in wide" type="text" data-logf="memo" data-logc="${c}" value="${escAttr(logVal(c,"memo"))}" placeholder="—"></div>
   </section>`;
 
-  const smark = v => v==="" ? "" : v==="+" ? `<i class="lm ok">S초과</i>` : isDone(v) ? `<i class="lm ok">S달성</i>` : `<i class="lm bad">S미달</i>`;
+  const smark = v => v==="" ? "" : v==="K" ? `<i class="lm">S무릎</i>` : v==="+" ? `<i class="lm ok">S초과</i>` : isDone(v) ? `<i class="lm ok">S달성</i>` : `<i class="lm bad">S미달</i>`;
   const mark = v => v==="" ? "" : v==="+" ? `<i class="lm ok">+2칸</i>` : isDone(v) ? `<i class="lm ok">달성</i>`
     : `<i class="lm bad">${/^\d+$/.test(v)?v+"회":"미달"}</i>`;
   const rows=[];
@@ -3547,8 +3560,8 @@ function logLines(){
     keys.forEach(k=>{ const v=logVal(c,k), s=logVal(c,k+"S"); if(v===""&&s==="") return;
       /* 엑셀 미달 칸에 옮길 값 — 스트렝스 판정까지 합친 것(+ = 2칸 · O = 1칸 · X = 유지) */
       const st=stepOf(k,c);
-      p.push(LIFT[k].ko+" "+(s===""?(v==="+"?"+":isDone(v)?"O":(/^\d+$/.test(v)?v+"회":"X")):(st===2?"+":st===1?"O":"X"))+
-        (s?` (스트렝스 ${s==="+"?"초과":isDone(s)?"달성":"미달"})`:"")); });
+      p.push(LIFT[k].ko+" "+((s===""||s==="K")?(v==="+"?"+":isDone(v)?"O":(/^\d+$/.test(v)?v+"회":"X")):(st===2?"+":st===1?"O":"X"))+
+        (s?` (스트렝스 ${s==="K"?"무릎 날 — 판정 없음":s==="+"?"초과":isDone(s)?"달성":"미달"})`:"")); });
     for(const f in LOGF){ const v=logVal(c,f); if(v) p.push(LOGF[f]+" "+v); }
     if(p.length) out.push(`${c}사이클${cycleDate(c)?" ("+cycleDate(c)+")":""} · `+p.join(" · "));
   }
@@ -4018,7 +4031,7 @@ function tmRec(e){
   if(e.mic&&!e.trk){ const key=mode+"|"+tab+"|"+e.name;
     return micHTML(e,key,OV.ex[key]?OV.ex[key].w:e.w).replace(/data-mic/g,"data-tmic"); }
   const k=e.lift;
-  if(e.sj&&k&&LIFT[k]&&!dlOn()) return (`<div class="tm-rec-h">스트렝스 판정 · ${week}주차 칸 · 마지막 세트 최대(6회에서 멈춤)</div>`+sjCtl(k,week)).replace(/data-log/g,"data-tlog");
+  if(e.sj&&k&&LIFT[k]&&!dlOn()) return (`<div class="tm-rec-h">스트렝스 판정 · ${week}주차 칸 · ${kneeOn(e)?"무릎 날 — 정지 스쿼트 무게 · 판정 없음":"마지막 세트 최대(6회에서 멈춤)"}</div>`+sjCtl(k,week,e)).replace(/data-log/g,"data-tlog");
   if(!k||!LIFT[k]||e.lo||e.pct||!(e.w==="위 참조"||e.trk)||dlOn()) return "";
   return (`<div class="tm-rec-h">이번 칸 결과 · ${week}주차 칸</div>`+logCtl(k,week)).replace(/data-log/g,"data-tlog");
 }
@@ -4381,7 +4394,7 @@ function bindEdits(){
   /* 증량 기록 — 달성/미달 토글, 미달 반복수, 피로 0~5, 관절·메모 */
   document.querySelectorAll("[data-logv]:not([data-logf])").forEach(b=>{ b.onclick=()=>{
     const seg=b.closest(".seg"), k=seg.dataset.logk, c=seg.dataset.logc, v=b.dataset.logv;
-    const cur=logVal(c,k), same = v==="+" ? cur==="+" : v==="O" ? (cur!==""&&isDone(cur)&&(cur!=="+"||!/S$/.test(k))) : (cur!==""&&!isDone(cur));
+    const cur=logVal(c,k), same = (v==="+"||v==="K") ? cur===v : v==="O" ? (cur!==""&&isDone(cur)&&(cur!=="+"||!/S$/.test(k))) : (cur!==""&&!isDone(cur));
     setLog(c,k, same?"":v); render();
     if(!same&&v==="X"){ const i=document.querySelector(`.seg[data-logk="${k}"][data-logc="${c}"] input`); if(i) i.focus(); }
   }; });
@@ -4562,7 +4575,7 @@ document.getElementById("tm").addEventListener("click",ev=>{
     return micGo(up?mb.dataset.tmic:mb.dataset.tmicdn, up?1:-1, document.querySelector("#tm-meta [data-tmw]")); }
   const lb=ev.target.closest("[data-tlogv]");
   if(lb){ const seg=lb.closest(".seg"), k=seg.dataset.tlogk, c=seg.dataset.tlogc, v=lb.dataset.tlogv;
-    const cur=logVal(c,k), same = v==="+" ? cur==="+" : v==="O" ? (cur!==""&&isDone(cur)&&(cur!=="+"||!/S$/.test(k))) : (cur!==""&&!isDone(cur));
+    const cur=logVal(c,k), same = (v==="+"||v==="K") ? cur===v : v==="O" ? (cur!==""&&isDone(cur)&&(cur!=="+"||!/S$/.test(k))) : (cur!==""&&!isDone(cur));
     setLog(c,k, same?"":v); render(); tmPaint();
     if(!same&&v==="X"){ const i=document.querySelector("#tm-rec input"); if(i) i.focus(); } }
 });

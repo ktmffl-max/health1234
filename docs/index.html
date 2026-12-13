@@ -2673,7 +2673,9 @@ function bindEdits(){
 let mode="back", week=clampW(D.config.week), tab=D.backOrder[0];
 const tabsFor = m => (m==="home"
   ? D.homeOrder.filter(d=>!(D.home[d]&&D.home[d].rest)).map(d=>[d,d]).concat([["cal","달력"],["plan","주간"],["prog","증량"],["check","검산"]])
-  : D.backOrder.filter(d=>!(D.back[d]&&D.back[d].rest)).map(d=>[d,d+"일"]).concat([["time","시간"]],D.prep?[["prep","배송"]]:[],[["bcal","달력"],["bplan","사이클"],["prog","증량"],["check","검산"]]));
+  /* 2026-12-13 사용자 — 21일이라 일차 탭이 길어서 시간 · 배송 · 달력 같은 탭을 맨 앞으로 */
+  : [["time","시간"]].concat(D.prep?[["prep","배송"]]:[],[["bcal","달력"],["bplan","사이클"],["prog","증량"],["check","검산"]],
+      D.backOrder.filter(d=>!(D.back[d]&&D.back[d].rest)).map(d=>[d,d+"일"])));
 
 function reAlt(){
   if(applyAlt()) altEach((e,d)=>{ e.wk0=e.wk; const o=OVT["back|"+d+"|"+e.name]; if(o&&o.base===e.wk0) e.wk=o.wk; });

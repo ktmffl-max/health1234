@@ -12,7 +12,7 @@ v23(운동프로그램_14일사이클_v23.xlsx)은 읽기만 한다. 앱 · 정�
 실행: python 도구\\v24초안_만들기.py [--force]  → 자료\\v24_상하6일_초안.xlsx (임시 폴더에서 만들고 엑셀 재계산 뒤 복사)
 다시 돌리면 엑셀에서 직접 고친 초안을 덮어쓴다 — 고쳤으면 먼저 대조해서 이 스크립트에 접을 것.
 """
-import os, sys, shutil, tempfile
+import os, sys, shutil, tempfile, datetime
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
@@ -298,7 +298,8 @@ DAYS = [
  ("D4_목_하체B_데드", "목", "하체 B — 데드(뒤) + 힙 쓰러스트 + 레그 프레스 · 레그 익스텐션(앞) + 시티드 레그 컬 FST-7",
   "v23 5일차 뼈대. 등척 홀드 자리 → 진짜 사두 5세트(레그 프레스 · 사용자 2026-12-16) · 홀드는 일요일로. 앞 허벅지 하루 8(레그 프레스 5 + 익스텐션 3). 데드 날 루마니안 없음(사용자 원칙). 레그 프레스 → 같은 기구 카프 레이즈 바로 이어서. 옆 센터 종목(시티드 레그 컬 → 백 익스텐션)은 끝에 몰아서.",
   [take(5, 1, chg="무게 = v23 칸 18 값 고정(정식 때 증량표)."), take(5, 2), take(5, 3),
-   take(8, 4, s=5, name="레그 프레스 1", chg="등척 홀드 자리에 진짜 사두 5세트(사용자 2026-12-16 — 홀드는 일요일). v23 8일차 일반 레그 프레스(발 낮게 · 사두) 4 → 5세트 · 180 × 12~15 · 120초. "
+   take(8, 4, s=3, s_f="=IF(OR(TODAY()-$C$4<14,$G$4>=2),3,5)", name="레그 프레스 1", chg="[자동 단계(사용자 2026-12-16 — 2주 동안 단계별로 · 자동으로)] 세트 = 4행 v24 시작일부터 14일 동안 3 → 15일째부터 5 · 왼 무릎 점수(G4 · 0 = 안 아픔)가 2 이상이면 그 주는 다시 3. "
+        "사두 22 → 24로 올라감(무릎 힘줄은 근육보다 적응이 느려서 +50%를 한 번에 올리지 않음). 등척 홀드 자리에 진짜 사두 5세트(사용자 2026-12-16 — 홀드는 일요일). v23 8일차 일반 레그 프레스(발 낮게 · 사두) 4 → 5세트 · 180 × 12~15 · 120초. "
         "그날 첫 사두 종목이지만 데드 · 힙 쓰러스트 뒤 · 무릎 이력이라 '무겁게 8회' 대신 v23 횟수 그대로. 이름 = 레그 프레스 1(사용자 2026-12-16 — 토요일 FST-7은 레그 프레스 2 · 무게 · 기록 따로)."),
    take(5, 6, s=4, chg="6 → 4세트 — 카프 주 3회 4씩 · 레그 프레스 바로 뒤 같은 기구."),
    take(5, 4, s=3, chg="5 → 3세트 — 레그 프레스 뒤 사두 둘째."),
@@ -380,6 +381,8 @@ REF = {}   # 시트 → dict(p1=(first,last,tot), p2=(first,last,tot), day=row)
 def put_row(ws, r, label, x, fill=None):
     vals = [label, x["name"], x["mg"], x["w"], x["s"], x["r"], x["wk"], x["rt"], None,
             x.get("chg"), x["alt"], x["L"], x["ss"], x["drop"] or None, x["src"], x.get("memo")]
+    if x.get("s_f"):
+        vals[4] = x["s_f"]
     for c, v in enumerate(vals, 1):
         cell = ws.cell(r, c, v); cell.font = f_norm; cell.border = box
         if fill: cell.fill = fill
@@ -399,6 +402,17 @@ for di, (sh, wd, session, note, p1rows) in enumerate(DAYS, 1):
     ws = wb.create_sheet(sh)
     ws["A1"] = f"{wd}요일 — {session}"; ws["A1"].font = f_title
     ws["A3"] = note; ws["A3"].font = f_note
+    if sh == "D4_목_하체B_데드":
+        fill_in = PatternFill("solid", fgColor="FFF2CC")
+        ws["B4"] = "레그 프레스 1 자동 단계 → v24 시작일"; ws["B4"].font = f_bold
+        ws["C4"] = datetime.date(2026, 12, 21); ws["C4"].number_format = "yyyy-mm-dd"
+        ws["F4"] = "왼 무릎 점수"; ws["F4"].font = f_bold
+        ws["G4"] = 0
+        for a_ in ("C4", "G4"):
+            ws[a_].fill = fill_in; ws[a_].border = box; ws[a_].font = f_bold
+        ws["J4"] = ("← 노란 칸만 고치면 됨. 레그 프레스 1 세트 = 시작일부터 14일 동안 3 → 15일째부터 5(엑셀이 오늘 날짜로 자동 · 시작일 12/21은 가정 — 정하면 고칠 것). "
+                    "왼 무릎 점수(0 = 안 아픔 · 10 = 가장 아픔 · 아침이나 운동 중 중 높은 쪽)가 2 이상이면 다시 3. 앱은 v24를 앱에 넣을 때 같은 규칙으로.")
+        ws["J4"].font = f_note
     for c, h in enumerate(HEAD, 1):
         cell = ws.cell(HROW, c, h); cell.font = f_bold; cell.fill = fill_hdr; cell.border = box
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)

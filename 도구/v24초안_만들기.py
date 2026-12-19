@@ -11,6 +11,8 @@
     세트 합계 · 셈 세트 · 부위별엔 안 셈 · 분에는 들어감.
   · 부위 세트 맞추기(사용자 2026-12-19 · 셈 세트): 광배(상부 로우 제외) 21 · 가슴 21(윗 13 : 중하 8) · 측면 · 후면 21 · 대퇴사두 20 —
     원암 케이블 레터럴은 안 깎음 · 금 가슴 FST-7 뺌 · 목 레그 프레스 1 자동 단계 없애고 3 고정.
+  · 3주 리듬 · 디로드(사용자 2026-12-19): v24 2주 → 스트렝스 주 1주(메인 넷만 3회 · 세트 · 쉬는 시간 그대로 — 시간표 같음) × 2
+    → 디로드 1주(6주 운동 1주 디로드 · v23과 같은 날짜 1/25 · 3/15) — 3주_달력 시트.
 
 v23(운동프로그램_14일사이클_v23.xlsx)은 읽기만 한다. 앱 · 정식 워크북과 연결되지 않는다.
 실행: python 도구\\v24초안_만들기.py [--force]  → 자료\\v24_상하6일_초안.xlsx (임시 폴더에서 만들고 엑셀 재계산 뒤 복사)
@@ -724,11 +726,54 @@ def _wk(mg):
     return sum(cnt(x) for x in rows_ if x["mg"] == mg)
 _got = {mg: _wk(mg) for mg in ("광배", "흉근(상부)", "흉근(중하부)", "삼각근(측면)", "삼각근(후면)", "대퇴사두")}
 assert _got == {"광배": 21, "흉근(상부)": 13, "흉근(중하부)": 8, "삼각근(측면)": 23, "삼각근(후면)": 21, "대퇴사두": 20}, _got   # 측면 23 = 2차 21 + 일요일 2(드롭)
+# ── 3주 리듬 · 디로드(사용자 2026-12-19) ─────────────────────
+# v24 2주 → 스트렝스 주 1주(메인 넷만 3회 · 세트 · 쉬는 시간 그대로 — 시간관리) × 2 → 디로드 1주(6주 운동 1주 디로드 · v23 날짜 그대로)
+STR19 = "사용자 2026-12-19"
+STR_WK = 30          # 3회 세트 수행 초(v23 3주차 3회 줄과 같음)
+STRENGTH = [   # (일차, 종목, 비율 — v23 3주차와 같음, 스트렝스 주 세트(None = v24 그대로), 메모)
+    (1, "벤치프레스", 1.1, None, "세이프티 핀 필수 · 바 경로 · 견갑 고정은 본운동과 같다."),
+    (2, "스쿼트", 1.02, None, "무릎: 아침 · 운동 중 통증 0~1일 때만 이 무게 · 2 이상이면 그날 × 0.8 · 같은 세트 × 3 · 판정 없음 · 깊이는 통증 없는 데까지(세이프티를 그 깊이에)."),
+    (3, "시티드 바벨 밀리터리 프레스", 1.1, None, "오른 앞 어깨 찝힘(2026-10) 오면 그 세트에서 끝 · 팔꿈치는 바 바로 아래."),
+    (4, "데드리프트", 1.02, 3, "백오프 없음(톱 1 + 백오프 2 → 3세트 × 3) · 스트랩은 마지막 세트만(악력도 훈련) · 엉덩이 뒤 당김(2026-10 햄스트링 근위부 이력) 오면 그 세트에서 끝."),
+]
+for d_, nm_, rat_, s_, _m in STRENGTH:
+    x = row1(d_, nm_)
+    x["chg"] = (x["chg"] + " " if x.get("chg") else "") + (
+        f"[3주마다 스트렝스 주({STR19}): {s_ or x['s']}세트 × 3회 · 무게 ×{rat_} · 쉬는 시간 그대로 · 마지막 세트만 최대(6회에서 멈춤) — 3주_달력 시트]")
+xb_ = row1(4, "데드리프트 백오프")
+xb_["chg"] = (xb_["chg"] + " " if xb_.get("chg") else "") + "[스트렝스 주엔 없음 — 데드 3세트 × 3회로 합침 · 3주_달력 시트]"
+def _rmin(x, s):
+    if not s: return 0.0
+    drop = (x["drop"] or 0) * s / (x["s"] or 1)
+    return round((s * ((x["wk"] or 0) + (x["rt"] or 0)) + drop) / 60 + 1e-9, 1)
+for d_, nm_, rat_, s_, _m in STRENGTH:      # 시간관리(사용자): 스트렝스 주 메인이 평소보다 길면 안 된다
+    x = row1(d_, nm_)
+    usual = _rmin(x, x["s"]) + (_rmin(xb_, xb_["s"]) if nm_ == "데드리프트" else 0)
+    strong = round((s_ or x["s"]) * (STR_WK + x["rt"]) / 60 + 1e-9, 1)
+    print(f"스트렝스 주 {nm_}: 평소 {usual}분 → {strong}분")
+    assert strong <= usual, (nm_, usual, strong)
+# 디로드 주 — v23 앱 규칙(dlSets): 메인 내림 · 나머지 반올림(최소 1) · 데드 0 · 무게 그대로 · 웜업 줄은 그대로(데드 램프만 0)
+MAIN_DL = {"벤치프레스", "스쿼트", "시티드 바벨 밀리터리 프레스"}
+def dl_sets(x):
+    s = x["s"] or 0
+    if x.get("wu_of"):
+        return 0 if x["wu_of"].startswith("데드리프트") else s
+    if s <= 0: return s
+    if x["name"].startswith("데드리프트"): return 0
+    return max(1, s // 2) if x["name"] in MAIN_DL else max(1, int(s / 2 + 0.5))
+def _r0(v): return int(v + 0.5)
+DL_MIN = {}
+for d in P1:
+    r2_ = SEC2[d]["rows"] if d in SEC2 else []
+    DL_MIN[d] = (_r0(sum(_rmin(x, dl_sets(x)) for x in P1[d])), _r0(sum(_rmin(x, dl_sets(x)) for x in r2_)),
+                 sum(dl_sets(x) for x in P1[d] + r2_ if not x.get("wu_of")))
+print("디로드 주(1차 분 · 2차 분 · 실제 세트):", {DAYS[d - 1][1]: v for d, v in DL_MIN.items()})
 HROW = 5
-REAL = 1.2   # 세트기록 2026-11-17~12-16: 고립 종목 실제 ≈ 계획 × 1.2(한 손 레터럴 · 리버스 플라이 ≈ 1.5)
+REAL = 1.2  # 세트기록 2026-11-17~12-16: 고립 종목 실제 ≈ 계획 × 1.2(한 손 레터럴 · 리버스 플라이 ≈ 1.5)
 
 wb = openpyxl.Workbook(); wb.remove(wb.active)
 summ = wb.create_sheet("주간_계획")
+cal = wb.create_sheet("3주_달력")
 rot = wb.create_sheet("2차_돌림표")
 musc = wb.create_sheet("부위별_세트")
 grip = wb.create_sheet("등_그립회전")
@@ -843,7 +888,8 @@ notes = [
     "· 부위 세트 맞추기(사용자 2026-12-19 · 셈 세트): 광배(상부 로우 제외) 21 · 가슴 21(윗 13 : 중하 8 ≈ 6 : 4) · 측면 23(2차 21 + 일요일 원암 케이블 레터럴 2 드롭) · 후면 21 · 대퇴사두 20 — 각 시트 J열 '[… 2026-12-19]' · 금 가슴 FST-7 · 월 케이블 로우(넓은 패럴렐) 뺌 · 목 레그 프레스 1은 3 고정.",
     "· 등 = 상체 날마다 11(상부 로우 4 + 광배 7 — 랫풀다운 3 + 나머지 4 · 사용자 2026-12-19 · 12/16엔 13) · 그립 회전 6주 달력은 등_그립회전 시트.",
     "· 정식 때 할 것: 등 그립 회전을 앱에 잇기(등_그립회전) · 무릎 기간 항목 · 앱(요일 고정 7일 + 홀짝 · 전완 번갈아) · 기록 잇기(이름 같으면 지난번이 이어짐).",
-    "· 정해야 할 것: v23의 3주차 스트렝스 주(3회 무거운 세트)를 v24에 둘지 · 디로드(6주 운동 1주) 그대로인지 · 'v23에서_빠진것' 시트에서 되살릴 것.",
+    "· 3주 리듬 · 디로드(사용자 2026-12-19): v24 2주 → 스트렝스 주 1주(메인 넷만 3회 · 세트 · 쉬는 시간 그대로라 시간표 같음) × 2 → 디로드 1주 — 6주 운동 1주 디로드. 날짜 · 무게 · 판정 · 디로드 규칙은 3주_달력 시트.",
+    "· 정해야 할 것: 시작일(12/21 가정) · 1차 시각(출근 직전 16:40쯤 ↔ 초안 15~16시 — 잠) · 'v23에서_빠진것' 시트에서 되살릴 것.",
 ]
 for i, t_ in enumerate(notes):
     s.cell(2 + i, 1, t_).font = f_note
@@ -998,7 +1044,7 @@ gnotes = [
     "· 랫풀다운 = (요일 + 주) 나머지 3 — 한 주에 오버 넓게 · 뉴트럴 · 언더 하나씩, 주마다 한 칸 · 월 → 수 → 금 → 다음 월로 이어 봐도 같은 그립이 연달아 오지 않는다 · 언더 원암 랫풀다운은 안 함(오른 날개뼈).",
     "· 금 하이로우는 금 랫풀다운과 늘 다른 그립(랫풀다운 언더 날 하이로우 언더 없음 — v23 규칙) · 수 풀업 친업 주 = 원암 덤벨 로우 45° 주(하부가 한 날에 안 몰림) · 암풀다운 바 ↔ 로프.",
     "· 상/중/하 = 팔꿈치 각도(상 = 벌림 · 중 = 45° · 하 = 몸통에 붙임) · 우리 헬스장 하이로우는 팔꿈치 45° 한계라 오버 · 뉴트럴 = 중. 같은 그립은 2~3주 만에 돌아온다(v23은 6~7주).",
-    "· 디로드 주를 주 번호에 셀지는 정식 때 정한다.",
+    "· 스트렝스 주(3주마다)에도 등 그립은 그대로 돈다(메인 넷만 바뀜) · 디로드 주를 주 번호에 셀지는 정식 때 정한다(3주_달력).",
 ]
 for i, t_ in enumerate(gnotes):
     x_.cell(2 + i, 1, t_).font = f_note
@@ -1091,11 +1137,104 @@ for name, was in [("원암 케이블 푸쉬다운", "v23 6일차 FST-7 7 → 목
         cell = gone.cell(r, c, v); cell.font = f_norm; cell.border = box
     r += 1
 r += 1
-gone.cell(r, 1, "v23 3주차 스트렝스 주(15~21일차 · 3회 무거운 세트 · 클로즈그립 벤치 · 정지 스쿼트 · 정지 벤치)는 통째로 없다 — 둘지 정할 것.").font = f_note
+gone.cell(r, 1, "v23 3주차 스트렝스 주(15~21일차) → 2026-12-19 사용자: 3주마다 메인 넷만 3회로 되살림(3주_달력 시트 · 세트 · 쉬는 시간 v24 그대로). "
+                "따로 짠 3주차 보조 · 클로즈그립 벤치 · 정지 스쿼트 · 정지 벤치 · 프레스 5회는 없음.").font = f_note
 for c, wdt in enumerate([42, 14, 11, 90], 1):
     gone.column_dimensions[get_column_letter(c)].width = wdt
 
-wb.views[0].tabRatio = 976          # 탭 칸 넓게(사용자 2026-12-12)
+# ── 3주_달력(사용자 2026-12-19) ─────────────────────────────
+c_ = cal
+c_["A1"] = "3주 리듬 · 디로드 — v24 2주 → 스트렝스 주 1주 × 2 → 디로드 1주 (사용자 2026-12-19 · 6주 운동 1주 디로드)"; c_["A1"].font = f_title
+cnotes = [
+    "· 스트렝스 주 = v24 주 그대로 하면서 메인 넷(월 벤치 · 화 스쿼트 · 수 밀리터리 · 목 데드)만 무거운 3회로. 보조 · 2차 · 일요일 · 금 인클라인 바벨 · 토 핵은 그대로(사용자 2026-12-19 — 시간관리).",
+    "· 세트 수 · 쉬는 시간이 v24 그대로라 그날 시간은 같거나 1~2분 짧다(3회라 한 세트가 빨리 끝남). v23 3주차는 4분 쉬었다 — 마지막 세트 판정이 쉬는 시간 때문에 깎이는 것 같으면 그 종목만 늘린다(세트당 약 +1분).",
+    "· 무게 = 그 요일 시트 본세트 무게 × 비율(v23 3주차와 같은 비율 · 1kg 단위) — 본세트 무게를 바꾸면 따라간다. 램프는 v24와 같은 단계를 스트렝스 무게로.",
+    "· 판정(v23과 같음): 앞 세트는 3회를 깨끗하게 · 마지막 세트만 최대 반복(깨끗한 반복만 · 6회에서 멈춤). 3회를 못 채우면 미달 → 다음 주 그 종목 무게 유지 · "
+    "마지막 세트 6회 이상이면 초과 → 지난 본운동도 달성이면 +2칸(미달이었으면 +1칸) · 그 밖엔 달성 → 지난 본운동 결과대로.",
+    "· 디로드 주 = 세트 절반 · 무게 그대로 · 데드 쉼 · 증량 기록 안 적음(한 주 '멈추는' 주) · 웜업 줄은 그대로(데드 램프만 없음). "
+    "반올림은 v23 앱과 같다 — 메인은 내림(벤치 4 → 2 · 스쿼트 5 → 2 · 밀리터리 3 → 1) · 나머지는 반올림(3 → 2 · FST-7 7 → 4 · 2 → 1).",
+    "· 앞당기는 조건: 메인 톱세트 2주 연속 미달 · 관절 점수 2 이상 두 번 연속 · 잠이 무너진 주 → 그 주부터 디로드로 바꾸고 뒤 날짜는 거기서 다시 7주.",
+    "· 시작일 12/21(월) 가정 — 정식 때 확정. 이번 주(12/14~)가 v23 1주차라 첫 묶음만 v24가 5주.",
+]
+for i, t_ in enumerate(cnotes):
+    c_.cell(2 + i, 1, t_).font = f_note
+def _hdr(ws, r, hd):
+    for c, h in enumerate(hd, 1):
+        cell = ws.cell(r, c, h); cell.font = f_bold; cell.fill = fill_hdr; cell.border = box
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+def _rowpos(sh, name):
+    ws = wb[sh]
+    hits = [rr for rr in range(HROW + 1, ws.max_row + 1) if ws.cell(rr, 2).value == name and ws.cell(rr, 1).value != WU_A]
+    assert len(hits) == 1, (sh, name, hits)
+    return hits[0]
+r = 2 + len(cnotes) + 1
+c_.cell(r, 1, "① 스트렝스 주 — 바뀌는 건 메인 넷뿐").font = f_bold; r += 1
+_hdr(c_, r, ["요일", "종목", "평소(v24)", "평소 무게", "스트렝스 주", "비율", "스트렝스 무게", "쉬는 시간(초)", "평소 분", "스트렝스 분", "램프(스트렝스 무게 기준)", "메모"])
+SROW = {}; V24TXT, STRTXT = [], []
+for d_, nm_, rat_, s_, memo_ in STRENGTH:
+    r += 1
+    sh = DAYS[d_ - 1][0]; x = row1(d_, nm_); pr = _rowpos(sh, nm_)
+    usual = f"{x['s']} × {x['r']}"; mins = f"'{sh}'!I{pr}"
+    if nm_ == "데드리프트":
+        pb = _rowpos(sh, "데드리프트 백오프")
+        usual += f" + 백오프 {xb_['s']} × {xb_['r']}"; mins += f"+'{sh}'!I{pb}"
+    S = s_ or x["s"]
+    short = nm_.replace("시티드 바벨 ", "").replace(" 프레스", "").replace("프레스", "").replace("리프트", "")
+    V24TXT.append(f"{short} {usual}"); STRTXT.append(f"{short} {S} × 3")
+    ramp = next(y for y in P1[d_] if y.get("wu_of") == nm_ and y["mg"] == "웜업 램프")
+    vals = [DAYS[d_ - 1][1], nm_, usual, f"='{sh}'!D{pr}", f"{S} × 3 (마지막 세트 최대 · 6회에서 멈춤)", rat_,
+            f"=MAX(20,MROUND(D{r}*F{r},1))", x["rt"], f"={mins}", f"=ROUND({S}*({STR_WK}+H{r})/60,1)",
+            ramp["w"].replace("{T}", f"G{r}") + f'&"  (× {ramp["r"]})"',
+            (f"쉬는 시간 세트별 {x['L']}초(v24 그대로) · " if x.get("L") else "") + memo_]
+    for c, v in enumerate(vals, 1):
+        cell = c_.cell(r, c, v); cell.font = f_norm; cell.border = box
+    SROW[d_] = r
+r += 2
+c_.cell(r, 1, "② 그날 시간(분) — 웜업 줄 포함 · 운동 전 웜업 · 샤워 제외 · 디로드 칸은 생성 스크립트가 계산한 값").font = f_bold; r += 1
+_hdr(c_, r, ["요일", "1차 세션", "v24 주", "스트렝스 주", "디로드 주", "디로드 1차", "디로드 2차", "디로드 실제 세트"])
+d0 = r + 1
+for i, (sh, wd, ses, *_x) in enumerate(DAYS, 1):
+    r += 1; td = REF[sh]["day"]
+    st = f"=ROUND('{sh}'!I{td}-I{SROW[i]}+J{SROW[i]},0)" if i in SROW else f"='{sh}'!I{td}"
+    b1_, b2_, n_ = DL_MIN[i]
+    for c, v in enumerate([wd, ses, f"='{sh}'!I{td}", st, b1_ + b2_, b1_, b2_, n_], 1):
+        cell = c_.cell(r, c, v); cell.font = f_norm; cell.border = box
+r += 1
+c_.cell(r, 2, "주 합계").font = f_bold
+for c in range(3, 9):
+    col = get_column_letter(c); c_.cell(r, c, f"=SUM({col}{d0}:{col}{r - 1})").font = f_bold
+for c in range(1, 9): c_.cell(r, c).fill = fill_tot
+r += 2
+c_.cell(r, 1, "③ 달력 — 7주 묶음(v24 · v24 · 스트렝스 · v24 · v24 · 스트렝스 · 디로드) 반복 · 디로드 날짜는 v23 그대로(1/25 · 3/15 · 5/3)").font = f_bold; r += 1
+_hdr(c_, r, ["묶음 · 주", "기간", "종류", "메인 넷"] + [""] * 7 + ["비고"])
+c_.merge_cells(start_row=r, start_column=4, end_row=r, end_column=11)
+KIND = ["v24", "v24", "스트렝스 주", "v24", "v24", "스트렝스 주", "디로드"]
+MAIN_TXT = {"v24": " · ".join(V24TXT), "스트렝스 주": " · ".join(STRTXT) + " — 무게 × 비율 · 마지막 세트 최대",
+            "디로드": "벤치 2 · 스쿼트 2 · 밀리터리 1세트(무게 그대로) · 데드 쉼 · 나머지 세트 절반"}
+K_FILL = {"스트렝스 주": fill_wu, "디로드": fill_sec}
+base = datetime.date(2026, 12, 14)          # v23 1주차 월요일 = 7주 묶음의 첫 주
+CAL_NOTE = {datetime.date(2026, 12, 14): "이번 주 — v23 1주차(v24 아님)",
+            datetime.date(2026, 12, 21): "v24 시작(가정)",
+            datetime.date(2026, 12, 28): "첫 스트렝스 주",
+            datetime.date(2027, 2, 15): "2/17 컷 끝(예정)",
+            datetime.date(2027, 3, 8): "측정 전 마지막 무거운 주",
+            datetime.date(2027, 3, 22): "1RM 측정 — 월 벤치 3/22 · 화 스쿼트 3/23 · 수 밀리터리 3/24 · 목 데드 3/25(그날 메인 본세트 대신 · 나머지는 평소대로)"}
+for k in range(21):                          # 12/14 ~ 5/9
+    r += 1
+    mon = base + datetime.timedelta(weeks=k); sun = mon + datetime.timedelta(days=6)
+    kind = "v23" if k == 0 else KIND[k % 7]
+    vals = [f"{k // 7 + 1}묶음 · {k % 7 + 1}주", f"{mon.month}/{mon.day}(월) ~ {sun.month}/{sun.day}(일)", kind,
+            "v23 14일 루틴 1주차" if k == 0 else MAIN_TXT[kind]] + [None] * 7 + [CAL_NOTE.get(mon, "")]
+    for c, v in enumerate(vals, 1):
+        cell = c_.cell(r, c, v); cell.font = f_norm; cell.border = box
+        if kind in K_FILL: cell.fill = K_FILL[kind]
+    c_.merge_cells(start_row=r, start_column=4, end_row=r, end_column=11)
+assert [KIND[k % 7] for k in (2, 5, 6, 9, 12, 13, 14, 20)] == ["스트렝스 주", "스트렝스 주", "디로드", "스트렝스 주", "스트렝스 주", "디로드", "v24", "디로드"]
+for c, wdt in enumerate([12, 40, 30, 12, 34, 8, 14, 12, 10, 12, 50, 90], 1):
+    c_.column_dimensions[get_column_letter(c)].width = wdt
+c_.freeze_panes = "B2"
+
+wb.views[0].tabRatio = 976         # 탭 칸 넓게(사용자 2026-12-12)
 wb.calculation = CalcProperties(fullCalcOnLoad=True)
 
 tmpdir = tempfile.mkdtemp(prefix="v24draft_")

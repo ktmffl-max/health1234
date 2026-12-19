@@ -7,6 +7,8 @@
     한 부위 9세트(4 + 4 + 일요일 몫 1) · 일요일 2차 없앰 · 삼두 장두 : 외내 = 5 : 4 · 5 : 4 · 6 : 3 · 전완은 화 · 토 아침 2차 끝 + 일요일 끝(손등 아래 ↔ 위 슈퍼세트 · 수 · 목 · 월 · 금에서 옮김).
     종목은 요일마다 고정해서 돌린다(같은 종목이 7일마다 → 지난주 기록과 비교) · 일요일 측면 · 후면 = 원암 케이블.
   · 하체 하루걸러(2 · 2 · 3일) 받아들임.
+  · 웜업 줄(사용자 2026-12-19): 메인 리프트 램프 + 종목 앞 예열 1세트만 종목표 안 그 종목 위에 따로(운동 전 웜업은 사용자가 따로) —
+    세트 합계 · 셈 세트 · 부위별엔 안 셈 · 분에는 들어감.
 
 v23(운동프로그램_14일사이클_v23.xlsx)은 읽기만 한다. 앱 · 정식 워크북과 연결되지 않는다.
 실행: python 도구\\v24초안_만들기.py [--force]  → 자료\\v24_상하6일_초안.xlsx (임시 폴더에서 만들고 엑셀 재계산 뒤 복사)
@@ -312,6 +314,11 @@ hm4 = row_of(4, "원암 프리처 해머 컬")
 hm4.update(ss=oh["ss"], chg=hm4["chg"] + " 짝이던 시티드 덤벨 오버헤드가 빠져서(사용자 2026-12-16) 케이블 오버헤드 4라운드째 짝으로.")
 adj(6, "어시스트 딥스 (상체 세워서)", 2, A8 + " · 마지막 짝에서 — 장두 6은 그대로")
 adj(6, "EZ바 컬", 2, A8 + " · 마지막 짝에서")
+# 화 아침 팔: 인클라인 덤벨 컬 7 → 8kg(사용자 2026-12-19 엑셀 09:25 저장분 — 초안 D2 시트 D8)
+ic2 = row_of(2, "인클라인 덤벨 컬")
+assert ic2["w"] == 7, ic2["w"]
+ic2["w"] = 8
+ic2["chg"] += " [무게 7 → 8kg — 사용자 2026-12-19 엑셀]"
 for d_ in SEC2:
     SEC2[d_]["rows"] = [x for x in SEC2[d_]["rows"] if x["s"] > 0]
     lab_ = {}
@@ -425,6 +432,100 @@ DAYS = [
    *forearm_pair("D")]),
 ]
 
+# ── 웜업 줄(사용자 2026-12-19) ───────────────────────────────
+# 메인 리프트 램프 + 종목 앞 예열 1세트만 종목표 안에 따로 줄로 — 그 종목 바로 위(슈퍼세트면 그 묶음 첫 줄 위).
+# 운동 전 웜업(숏풋 · 고관절 · 외회전 · 블랙번 · 가벼운 머신 세트)은 사용자가 따로 한다 — 여기 안 넣음.
+# 웜업 줄 = A열 '웜업' · C열 '웜업 램프' / '예열' → 세트 합계(E) · 셈 세트(Q) · 부위별 세트엔 안 들어가고 종목 분(I)에는 들어간다.
+# 무게 칸은 그 종목 본세트 무게 칸(D)에서 %로 계산하는 수식({T} = 대상 종목 D칸 · 쓸 때 채움).
+# 예열 기준(2026-10-24 · 11-01 사용자): 그날 첫 관절 · 늘어난 자세 · 탈 났던 곳 · 다른 부위로 갑자기 넘어가는 자리.
+# 2차(아침)와 1차(오후)는 8~10시간 떨어져 있어 따로 센다(1차 첫 관절은 오후에 다시 처음).
+WU_A = "웜업"
+WU_NOTE = "웜업 줄 — 세트 합계 · 셈 세트(Q) · 부위별 세트엔 안 셈 · 종목 분에는 들어감(사용자 2026-12-19)."
+APP_RAMP = [(0.4, 5, 60), (0.4, 5, 60), (0.6, 5, 60), (0.75, 3, 90), (0.9, 2, 120)]   # 앱 메인 카드 ramp()와 같은 표(빈 봉 20 아래로 안 내려감)
+V23W = "v23 앱 예열(WARMUP) 그대로"
+NEWW = "새로 — 예열 기준(2026-10-24 · 11-01 사용자)"
+fill_wu = PatternFill("solid", fgColor="FCE4D6")
+
+def wu_ramp(steps, why, src, hack=False):
+    def wx(p):
+        if p == "bar": return "20"
+        if p == "sled": return '"썰매"'
+        return ("ROUND({T}*" if hack else "MAX(20,ROUND({T}*") + str(p) + (",0)" if hack else ",0))")
+    def lab(p):
+        return "빈 봉" if p == "bar" else "빈 썰매" if p == "sled" else f"{round(p * 100)}%"
+    wks = [reps * 3 + 10 for _, reps, _ in steps]      # 앱 램프 수행 초(반복 × 3 + 10)
+    rts = [rt for _, _, rt in steps]; n = len(steps)
+    def make(tx):
+        return new(name=tx["name"] + " 램프", mg="웜업 램프", s=n, w="=" + '&" · "&'.join(wx(p) for p, _, _ in steps),
+                   r=" · ".join(str(reps) for _, reps, _ in steps), wk=round(sum(wks) / n), rt=round(sum(rts) / n),
+                   L="/".join(map(str, rts)), src=src, wu_of=tx["name"],
+                   chg=f"메인 램프 {n}세트 — " + " → ".join(f"{lab(p)} × {reps}" for p, reps, _ in steps)
+                       + " · 세트 사이 " + " · ".join(map(str, rts)) + "초(L열). " + why
+                       + " 수행 · 휴식 칸은 세트 평균(분 계산용). " + WU_NOTE)
+    return make
+
+def wu_pre(why, src, w=None, r="6~8", how=None):
+    def make(tx):
+        return new(name=tx["name"] + " 예열", mg="예열", s=1, w=w or '=IFERROR(ROUND({T}*0.5,0),"가볍게")', r=r,
+                   wk=min(60, tx["wk"] or 60), rt=60, src=src, wu_of=tx["name"],     # 앱 예열 구간과 같은 시간(수행 ≤ 60 · 휴식 60)
+                   chg="예열 1세트 — " + (how or "본세트 무게의 50% × 6~8") + ". " + why + ". " + WU_NOTE)
+    return make
+
+def add_wu(rows, target, make):
+    hit = [i for i, x in enumerate(rows) if x["name"] == target and not x.get("wu_of")]
+    assert len(hit) == 1, (target, len(hit))
+    tx = rows[hit[0]]; i = hit[0]
+    if tx["ss"]:     # 슈퍼세트면 그 묶음 첫 줄 위 — 예열은 첫 라운드 전에 몰아서(넣은 순서대로)
+        i = min(j for j, x in enumerate(rows) if x["ss"] == tx["ss"] and not x.get("wu_of"))
+    rows.insert(i, make(tx))
+
+P1 = {i: rows for i, (_sh, _wd, _ses, _note, rows) in enumerate(DAYS, 1)}
+LATW = "가슴 → 등으로 넘어가는 자리 · 그날 첫 광배('다른 부위로 넘어가는 자리' — 2026-11-01 사용자)"
+UPRW = "상부 로우 첫 종목 · 무겁게 — 앞의 수직 당기기와 팔꿈치 길이가 달라서(v23 3일차 랫풀다운 → 해머 로우 예열과 같은 자리)"
+# 월
+add_wu(SEC2[1]["rows"], "프론 레터럴 레이즈 (인클라인 70°)", wu_pre("그날 첫 어깨(월 새벽 2차 맨 앞)", NEWW))
+add_wu(P1[1], "벤치프레스", wu_ramp(APP_RAMP, "월 1차 메인 — 앱 메인 카드 램프와 같은 표.", "앱 메인 램프(ramp)"))
+add_wu(P1[1], "랫풀다운", wu_pre(LATW, NEWW))
+add_wu(P1[1], "해머 스트랭스 로우", wu_pre(UPRW, V23W))
+add_wu(P1[1], "딥스", wu_pre("늘어난 자세 · 오른 앞 어깨 이력", V23W, w="어시스트 많이", r="8",
+                             how="어시스트 많이 걸고 × 8 · 맨 아래 깊이를 천천히 — 어깨 늘어나는 구간 확인"))
+# 화
+add_wu(SEC2[2]["rows"], "케이블 오버헤드 익스텐션 (로프)", wu_pre("그날 첫 팔꿈치 · 늘어난 자세(장두)", V23W))
+add_wu(SEC2[2]["rows"], "인클라인 덤벨 컬", wu_pre("그날 첫 이두 · 늘어난 자세 · 오른 앞 어깨", V23W))
+add_wu(P1[2], "아우터 타이 (힙 외전)", wu_pre("그날 첫 고관절", V23W))
+add_wu(P1[2], "스쿼트", wu_ramp(APP_RAMP, "화 1차 메인 — 앱 메인 카드 램프와 같은 표 · 무릎 기간: 램프도 통증 없는 깊이까지(세이프티).", "앱 메인 램프(ramp)"))
+add_wu(P1[2], "레그 컬", wu_pre("그날 첫 무릎 굽힘 · 패드로 늘어난 자세", V23W))
+# 수
+add_wu(SEC2[3]["rows"], "레터럴 레이즈", wu_pre("그날 첫 어깨(수 아침 2차 맨 앞)", NEWW))
+add_wu(P1[3], "시티드 바벨 밀리터리 프레스", wu_ramp([("bar", 5, 60), ("bar", 5, 60), (0.75, 3, 90)],
+       "수 1차 메인 — v23 프레스 램프 그대로(2026-11-07 사용자 — 빈 봉 2세트 → 75% 1세트).", "v23 앱 프레스 램프(WU_INSESSION)"))
+add_wu(P1[3], "풀업 (어시스트 가능)", wu_pre("어깨 → 등으로 넘어가는 자리 · 그날 첫 광배", NEWW, w="어시스트 많이", r="6~8",
+       how="어시스트 많이 걸고 × 6~8 — 맨 아래 매달린 자리 확인"))
+add_wu(P1[3], "인클라인 덤벨 로우", wu_pre(UPRW, NEWW))
+# 목
+add_wu(SEC2[4]["rows"], "케이블 오버헤드 익스텐션 (로프)", wu_pre("그날 첫 팔꿈치 · 늘어난 자세(장두)", V23W))
+add_wu(P1[4], "데드리프트", wu_ramp(APP_RAMP, "목 1차 메인 — 앱 메인 카드 램프와 같은 표.", "앱 메인 램프(ramp)"))
+add_wu(P1[4], "레그 프레스 1", wu_pre("엉덩이 → 앞 허벅지로 넘어가는 자리 · 왼 무릎 이력", NEWW))
+add_wu(P1[4], "시티드 레그 컬", wu_pre("그날 첫 무릎 굽힘 · 앉아서 늘어난 자세 · 햄스트링 근위부 이력 · FST-7 앞", NEWW))
+# 금
+add_wu(SEC2[5]["rows"], "원암 케이블 레터럴 레이즈", wu_pre("그날 첫 어깨(v23 11일차 원암 레터럴과 같은 자리)", V23W))
+add_wu(SEC2[5]["rows"], "업라이트 로우 (EZ바 · 넓은 그립)", wu_pre("오른 앞 어깨 이력", V23W))
+add_wu(P1[5], "인클라인 벤치프레스(바벨)", wu_ramp([("bar", 5, 45), (0.6, 5, 60), (0.75, 3, 90), (0.9, 1, 120)],
+       "금 1차 메인 — v23 2주 화 인클라인 바벨 램프 그대로.", "v23 앱 웜업(9일차 인클라인 바벨 램프)"))
+add_wu(P1[5], "랫풀다운", wu_pre(LATW, NEWW))
+add_wu(P1[5], "케이블 로우 (오버 · 와이드 바)", wu_pre(UPRW, NEWW))
+# 토
+add_wu(SEC2[6]["rows"], "인클라인 덤벨 스컬크러셔", wu_pre("그날 첫 팔꿈치 · 늘어난 자세(장두)", NEWW))
+add_wu(SEC2[6]["rows"], "프리쳐 컬 머신", wu_pre("그날 첫 이두 · 늘어난 자세(프리처는 팔 편 쪽이 무거움)", NEWW))
+add_wu(SEC2[6]["rows"], "어시스트 딥스 (상체 세워서)", wu_pre("오른 앞 어깨 — 그날 어깨가 뒤로 늘어나는 첫 종목(v23은 1번이라 2세트 · 여긴 삼두가 데워진 다섯째라 1세트)",
+       V23W, w="어시스트 많이", r="8", how="어시스트 많이 걸고 × 8 · 얕게 — 오른쪽 앞 어깨 확인"))
+add_wu(P1[6], "핵 스쿼트", wu_ramp([("sled", 10, 45), (0.5, 8, 60), (0.75, 4, 90)],
+       "토 1차 메인 — v23 2주 월 핵 관문 그대로 · 램프에서 왼 무릎 3/10 넘으면 그날 핵 빼기.", "v23 앱 웜업(8일차 핵 램프)", hack=True))
+add_wu(P1[6], "원 레그 라잉 컬", wu_pre("그날 첫 무릎 굽힘", NEWW))
+# 일
+add_wu(P1[7], "덤벨 숄더 프레스 (뉴트럴 그립)", wu_pre("그날 첫 종목 · 첫 어깨 · 오른 앞 어깨 이력", NEWW))
+add_wu(P1[7], "넥 익스텐션 (플레이트)", wu_pre("그날 첫 목", V23W, w="맨머리", r="15", how="무게 없이 머리만 앞뒤로 × 15씩 — 가동범위부터"))
+
 # ── 쓰기 ─────────────────────────────────────────────────
 F = "Arial"
 f_title = Font(name=F, size=14, bold=True)
@@ -441,7 +542,9 @@ HEAD = ["#", "종목", "근육군", "중량(Kg)", "세트", "횟수", "수행(�
         "v24 초안 메모", "대체 종목", "세트별 휴식(초)", "슈퍼세트", "드롭(초)", "출처", "v23 메모(그대로)", "셈 세트 (FST-7 = 4)"]
 WIDTH = [6, 40, 18, 10, 6, 18, 9, 9, 8, 70, 40, 14, 9, 8, 22, 70, 11]
 def cnt(x):
-    """셈 세트 — FST-7(7세트 · 휴식 45초)은 무조건 4(사용자 2026-12-16)."""
+    """셈 세트 — FST-7(7세트 · 휴식 45초)은 무조건 4(사용자 2026-12-16) · 웜업 줄은 0(사용자 2026-12-19)."""
+    if x.get("wu_of"):
+        return 0
     if "등척 홀드" in str(x.get("name") or ""):
         return 0                    # 진통 · 점검용 — 부위 세트에 안 셈(사용자 2026-12-16 · 진짜 사두 5는 목요일 레그 프레스)
     return 4 if (x.get("s") == 7 and x.get("rt") == 45) else (x.get("s") or 0)
@@ -456,8 +559,13 @@ grip = wb.create_sheet("등_그립회전")
 gone = wb.create_sheet("v23에서_빠진것")
 REF = {}   # 시트 → dict(p1=(first,last,tot), p2=(first,last,tot), day=row)
 
-def put_row(ws, r, label, x, fill=None):
-    vals = [label, x["name"], x["mg"], x["w"], x["s"], x["r"], x["wk"], x["rt"], None,
+def put_row(ws, r, label, x, fill=None, tcell=None):
+    w = x["w"]
+    if x.get("wu_of"):
+        fill = fill_wu
+        if isinstance(w, str) and "{T}" in w:
+            w = w.replace("{T}", tcell)          # 웜업 무게 = 대상 종목 본세트 무게 칸에서 %
+    vals = [label, x["name"], x["mg"], w, x["s"], x["r"], x["wk"], x["rt"], None,
             x.get("chg"), x["alt"], x["L"], x["ss"], x["drop"] or None, x["src"], x.get("memo")]
     if x.get("s_f"):
         vals[4] = x["s_f"]
@@ -466,12 +574,28 @@ def put_row(ws, r, label, x, fill=None):
         if fill: cell.fill = fill
         if c in (10, 16): cell.alignment = Alignment(vertical="top", wrap_text=False)
     ws.cell(r, 9, f"=IF(E{r}=0,0,ROUND((E{r}*(G{r}+H{r})+N(N{r}))/60,1))")
-    q = ws.cell(r, 17, 0 if "등척 홀드" in str(x["name"]) else f"=IF(AND(E{r}=7,H{r}=45),4,E{r})"); q.font = f_norm; q.border = box
+    zero = x.get("wu_of") or "등척 홀드" in str(x["name"])
+    q = ws.cell(r, 17, 0 if zero else f"=IF(AND(E{r}=7,H{r}=45),4,E{r})"); q.font = f_norm; q.border = box
     if fill: q.fill = fill
+
+def put_block(ws, r0, rows, lab, fill=None):
+    """한 블록(2차 · 1차)을 쓴다 — 번호는 본 종목만 세고 웜업 줄은 A열 '웜업' · 웜업 무게는 대상 종목 D칸을 가리킨다."""
+    pos = {x["name"]: r0 + k for k, x in enumerate(rows) if not x.get("wu_of")}
+    n = 0
+    for k, x in enumerate(rows):
+        if x.get("wu_of"):
+            put_row(ws, r0 + k, WU_A, x, fill, tcell=f"D{pos[x['wu_of']]}")
+        else:
+            n += 1
+            put_row(ws, r0 + k, lab(n), x, fill)
+    return r0 + len(rows) - 1
+
+def wu_min(a, b):
+    return f'SUMIF(A{a}:A{b},"{WU_A}",I{a}:I{b})'
 
 def put_total(ws, r, label, a, b):
     ws.cell(r, 4, label).font = f_bold
-    ws.cell(r, 5, f"=SUM(E{a}:E{b})").font = f_bold
+    ws.cell(r, 5, f'=SUMIF(A{a}:A{b},"<>{WU_A}",E{a}:E{b})').font = f_bold     # 웜업 세트는 세트 합계에서 뺌
     ws.cell(r, 9, f"=ROUND(SUM(I{a}:I{b}),0)").font = f_bold
     ws.cell(r, 17, f"=SUM(Q{a}:Q{b})").font = f_bold
     for c in list(range(1, 16)) + [17]: ws.cell(r, c).fill = fill_tot
@@ -504,9 +628,8 @@ for di, (sh, wd, session, note, p1rows) in enumerate(DAYS, 1):
     for c in range(1, 18): ws.cell(r, c).fill = fill_sec
     if S2:
         r += 1; a2 = r
-        for j, x in enumerate(S2["rows"], 1):
-            put_row(ws, r, f"2-{j}", x, fill_sec); r += 1
-        b2 = r - 1
+        b2 = put_block(ws, a2, S2["rows"], lambda j: f"2-{j}", fill_sec)
+        r = b2 + 1
     else:
         a2 = b2 = r; r += 1
     t2 = r
@@ -516,9 +639,8 @@ for di, (sh, wd, session, note, p1rows) in enumerate(DAYS, 1):
     ws.cell(r, 1, lab1).font = f_bold
     for c in range(1, 18): ws.cell(r, c).fill = fill_p1
     r += 1; a1 = r
-    for i, x in enumerate(p1rows, 1):
-        put_row(ws, r, i, x); r += 1
-    b1 = r - 1; t1 = r
+    b1 = put_block(ws, a1, p1rows, lambda i: i)
+    r = b1 + 1; t1 = r
     put_total(ws, t1, "1차 합계", a1, b1); r += 1
     td = r
     ws.cell(td, 4, "하루 합계").font = f_bold
@@ -526,11 +648,15 @@ for di, (sh, wd, session, note, p1rows) in enumerate(DAYS, 1):
     ws.cell(td, 9, f"=I{t1}+I{t2}").font = f_bold
     ws.cell(td, 17, f"=Q{t1}+Q{t2}").font = f_bold
     for c in list(range(1, 16)) + [17]: ws.cell(td, c).fill = fill_tot
-    ws["A2"] = (f'="1차 "&Q{t1}&"세트 "&I{t1}&"분 · 2차 "&Q{t2}&"세트 "&I{t2}&"분 · 합 "&I{td}&"분'
-                f' (실제 추정 약 "&ROUND(I{td}*{REAL},0)&"분) · 세트 = 셈(FST-7 = 4) · 실제로 하는 세트는 E열"')
+    W1, W2 = wu_min(a1, b1), wu_min(a2, b2)
+    ws["A2"] = (f'="1차 "&Q{t1}&"세트 "&I{t1}&"분(웜업 "&ROUND({W1},0)&") · 2차 "&Q{t2}&"세트 "&I{t2}&"분(웜업 "&ROUND({W2},0)&") · 합 "&I{td}&"분'
+                f' (실제 추정 약 "&ROUND((I{td}-{W1}-{W2})*{REAL},0)&"분) · 세트 = 셈(FST-7 = 4) · 실제로 하는 세트는 E열"')
     ws["A2"].font = f_bold
-    ws.cell(td + 2, 1, "종목 분 = 세트 × (수행 + 휴식) + 드롭(v23과 같은 식 · 웜업 · 샤워 제외). 세트기록(11/17~12/16)으로 보면 실제는 이 값의 약 1.2배 — 한 손 레터럴 · 리버스 플라이는 1.5배.").font = f_note
-    ws.cell(td + 4, 1, "Q열 셈 세트 = FST-7(7세트 · 휴식 45초)을 4로 · 등척 홀드는 0으로 센 세트(사용자 2026-12-16) — 부위별_세트 · 주간_계획 세트는 이 열. 분 계산은 실제 세트(E열).").font = f_note
+    for t_, w_ in ((t1, W1), (t2, W2)):
+        ws.cell(t_, 10, f'=IF({w_}=0,"","웜업 "&ROUND({w_},1)&"분 포함 · 세트 합계엔 웜업 세트 안 셈")').font = f_note
+    ws.cell(td + 2, 1, "종목 분 = 세트 × (수행 + 휴식) + 드롭(v23과 같은 식) · 웜업 줄 분도 합계에 들어감 · 운동 전 웜업 · 샤워는 제외. 실제 추정 = 웜업 뺀 본운동 × 1.2(세트기록 11/17~12/16 — 웜업이 계획에 없던 때 잰 배수라 웜업 분을 다시 더하지 않음).").font = f_note
+    ws.cell(td + 4, 1, "Q열 셈 세트 = FST-7(7세트 · 휴식 45초)을 4로 · 등척 홀드 · 웜업 줄은 0으로 센 세트(사용자 2026-12-16 · 12-19) — 부위별_세트 · 주간_계획 세트는 이 열. 분 계산은 실제 세트(E열).").font = f_note
+    ws.cell(td + 5, 1, "주황 줄 = 웜업(사용자 2026-12-19) — 메인 리프트 램프 · 종목 앞 예열 1세트만(운동 전 웜업은 따로). 무게는 그 종목 본세트 무게 칸에서 %로 계산 · 예열 기준 = 그날 첫 관절 · 늘어난 자세 · 탈 났던 곳 · 다른 부위로 넘어가는 자리.").font = f_note
     ws.cell(td + 3, 1, "슈퍼세트 A · B: 첫째 줄 휴식 20초 = 짝으로 넘어가는 시간 · 둘째 줄 휴식 = 한 라운드 뒤 쉬는 시간. 다른 기계끼리는 안 묶는다(덤벨 + 기계 · 같은 케이블 스테이션 · 프리웨이트끼리는 됨).").font = f_note
     for c, wdt in enumerate(WIDTH, 1):
         ws.column_dimensions[get_column_letter(c)].width = wdt
@@ -546,7 +672,8 @@ notes = [
     "· 1차 = 월 상체 A(벤치) · 화 하체 A(스쿼트) · 수 상체 B(밀리터리) · 목 하체 B(데드) · 금 상체 C(인클라인) · 토 하체 C(핵) · 일요일엔 1차 대신 덤벨 숄더 프레스 + 등척 홀드 + 자잘한 것(오후 3~4시).",
     "· 2차 = 헬스장 · 격일(사용자 2026-12-16) — 상체 날 아침 어깨(월 새벽 · 수 · 금 · 측면 8 · 8 · 9 · 후면 7 · 8 · 9 — 사용자 엑셀) ↔ 하체 날 아침 팔(화 · 목 · 토 · 이두 8 · 삼두 8 — 사용자) + 전완(화 · 토 2차 끝 · 일요일 끝 6씩) · 종목은 요일 고정(2차_돌림표) · 일요일 2차 없음(평일에 1세트씩 나눔).",
     "· 종목 줄은 v23에서 가져왔다(무게 · 횟수 · 수행 · 휴식 그대로 · 각 시트 O열 출처 · P열 v23 메모). 세트 수만 바꿨고 이유는 J열. 메인 리프트 무게는 v23 칸 18 값으로 고정 — 정식 때 증량표 수식으로 다시 잇는다.",
-    "· 분은 v23과 같은 '본운동' 식. 세트기록(11/17~12/16)으로 보면 실제는 약 1.2배라 옆 칸에 '실제 추정'을 따로 적었다.",
+    "· 분 = v23과 같은 '본운동' 식 + 웜업 줄(메인 리프트 램프 · 종목 앞 예열 1세트 — 사용자 2026-12-19 · 각 시트 주황 줄). 운동 전 웜업 · 샤워는 따로(사용자가 따로 함).",
+    "· 실제 추정 = 웜업 뺀 본운동 × 1.2 — 세트기록(11/17~12/16)으로 잰 배수인데 그때 계획엔 웜업이 없었고 실제엔 들어 있었다(늘어난 몫 대부분이 종목 바뀔 때의 램프 · 예열 · 준비). 그래서 웜업 분을 다시 더하지 않는다.",
     "· 세트 수는 셈 세트(FST-7 = 4 · 사용자 2026-12-16 '무조건 4') — 실제로 하는 세트는 옆 칸 · 분은 실제 세트로 계산.",
     "· 등 = 상체 날마다 13(상부 로우 4 + 랫풀다운 3 + 나머지 6 · 사용자 2026-12-16) · 그립 회전 6주 달력은 등_그립회전 시트.",
     "· 정식 때 할 것: 등 그립 회전을 앱에 잇기(등_그립회전) · 무릎 기간 항목 · 앱(요일 고정 7일 + 홀짝 · 전완 번갈아) · 기록 잇기(이름 같으면 지난번이 이어짐).",
@@ -555,31 +682,32 @@ notes = [
 for i, t_ in enumerate(notes):
     s.cell(2 + i, 1, t_).font = f_note
 H0 = 2 + len(notes) + 1
-hd = ["요일", "1차 세션", "1차 세트", "1차 분", "2차 세트", "2차 분", "하루 세트", "하루 분", "실제 추정(분)", "실제로 하는 세트(FST-7 = 7)", "시트"]
+hd = ["요일", "1차 세션", "1차 세트", "1차 분", "2차 세트", "2차 분", "하루 세트", "하루 분", "그중 웜업(분)", "실제 추정(분)", "실제로 하는 세트(FST-7 = 7)", "시트"]
 for c, h in enumerate(hd, 1):
     cell = s.cell(H0, c, h); cell.font = f_bold; cell.fill = fill_hdr; cell.border = box
 for i, (sh, *_rest) in enumerate(DAYS):
     r = H0 + 1 + i; R = REF[sh]
     t1, t2, td = R["p1"][2], R["p2"][2], R["day"]
     vals = [R["wd"], R["session"], f"='{sh}'!Q{t1}", f"='{sh}'!I{t1}", f"='{sh}'!Q{t2}", f"='{sh}'!I{t2}",
-            f"='{sh}'!Q{td}", f"='{sh}'!I{td}", f"=ROUND(H{r}*{REAL},0)", f"='{sh}'!E{td}", sh]
+            f"='{sh}'!Q{td}", f"='{sh}'!I{td}", f"=ROUND(SUMIF('{sh}'!A{R['lo']}:A{R['hi']},\"{WU_A}\",'{sh}'!I{R['lo']}:I{R['hi']}),0)",
+            f"=ROUND((H{r}-I{r})*{REAL},0)", f"='{sh}'!E{td}", sh]
     for c, v in enumerate(vals, 1):
         cell = s.cell(r, c, v); cell.font = f_norm; cell.border = box
 last = H0 + len(DAYS)
 r = last + 1
 s.cell(r, 2, "주 합계").font = f_bold
-for c in range(3, 11):
+for c in range(3, 12):
     col = get_column_letter(c)
     s.cell(r, c, f"=SUM({col}{H0+1}:{col}{last})").font = f_bold
-for c in range(1, 12): s.cell(r, c).fill = fill_tot
+for c in range(1, 13): s.cell(r, c).fill = fill_tot
 s.cell(r + 1, 2, "v23 주당 세트(1 · 2주 14일 평균 · 셈 = FST-7 4 · 비교용 고정값)").font = f_norm
 v23_14 = sum(cnt(x) for d in range(1, 15) for x in V23_ROWS[d])
-s.cell(r + 1, 10, round(sum(x["s"] or 0 for d in range(1, 15) for x in V23_ROWS[d]) / 2, 1)).font = f_norm
+s.cell(r + 1, 11, round(sum(x["s"] or 0 for d in range(1, 15) for x in V23_ROWS[d]) / 2, 1)).font = f_norm
 s.cell(r + 1, 7, round(v23_14 / 2, 1)).font = f_norm
-s.cell(r + 2, 2, "v23 주당 본운동 분(1 · 2주 평균 · 계획값)").font = f_norm
+s.cell(r + 2, 2, "v23 주당 본운동 분(1 · 2주 평균 · 계획값 · 웜업 없음)").font = f_norm
 s.cell(r + 2, 8, round(sum(sum((x["s"] or 0) * ((x["wk"] or 0) + (x["rt"] or 0)) / 60 + (x["drop"] or 0) / 60
                                for x in V23_ROWS[d]) for d in range(1, 15)) / 2, 0)).font = f_norm
-for c, wdt in enumerate([7, 62, 9, 8, 9, 8, 9, 8, 12, 14, 24], 1):
+for c, wdt in enumerate([7, 62, 9, 8, 9, 8, 9, 8, 11, 12, 14, 24], 1):
     s.column_dimensions[get_column_letter(c)].width = wdt
 
 # ── 2차_돌림표 ────────────────────────────────────────────
@@ -605,7 +733,7 @@ for di, (sh, wd, *_rest) in enumerate(DAYS, 1):
     if not S2:
         vals = [f"{wd} ({sh})", "—", "없음", "일요일 2차 없음 — 평일에 나눔", "—", "—"]
     else:
-        body = " · ".join(f"{x['name']} {x['s']}" for x in S2["rows"] if x["mg"] != "전완")
+        body = " · ".join(f"{x['name']} {x['s']}" for x in S2["rows"] if x["mg"] != "전완" and not x.get("wu_of"))
         vals = [f"{wd} ({sh})", S2["when"], S2["area"], body, S2["nxt"], S2["fa"]]
     for c, v in enumerate(vals, 1):
         cell = g.cell(rr, c, v); cell.font = f_norm; cell.border = box
@@ -623,9 +751,11 @@ for d in range(1, 15):
         v23_by[x["mg"]] = v23_by.get(x["mg"], 0) + cnt(x)
 seen = []
 for sh, wd, ses, note, rows in DAYS:
-    for x in rows: seen.append(x["mg"])
+    for x in rows:
+        if not x.get("wu_of"): seen.append(x["mg"])
 for di in SEC2:
-    for x in SEC2[di]["rows"]: seen.append(x["mg"])
+    for x in SEC2[di]["rows"]:
+        if not x.get("wu_of"): seen.append(x["mg"])
 seen.append("전완")
 groups = [m for m in ORDER if m in seen or m in v23_by] + [m for m in set(seen) | set(v23_by) if m not in ORDER]
 m = musc
@@ -741,9 +871,9 @@ x_.freeze_panes = x_.cell(GH + 1, 4)
 # ── v23에서_빠진것 ───────────────────────────────────────
 v24_names = set()
 for sh, wd, ses, note, rows in DAYS:
-    v24_names |= {x["name"] for x in rows}
+    v24_names |= {x["name"] for x in rows if not x.get("wu_of")}
 for di in SEC2:
-    v24_names |= {x["name"] for x in SEC2[di]["rows"]}
+    v24_names |= {x["name"] for x in SEC2[di]["rows"] if not x.get("wu_of")}
 v24_names |= {"시티드 리스트 컬(손등 아래)", "시티드 리스트 컬(손등 위)"}
 WHY = {
     "원암 케이블 레터럴 레이즈 (부분 반복 0~45°)": "2차가 4세트 틀이라 뺐다 — 사용자가 정한 '맨 앞 웜업 겸 큰 자극'. 되살리면 어깨 날 원암 케이블 레터럴 앞이 자연스럽다.",
@@ -828,7 +958,7 @@ try:
         S = b_.Worksheets("주간_계획")
         for i in range(len(DAYS) + 1):
             rr = H0 + 1 + i
-            print(" | ".join(str(S.Cells(rr, c).Value2) for c in range(1, 11)))
+            print(" | ".join(str(S.Cells(rr, c).Value2) for c in range(1, 12)))
         b_.Save()
     finally:
         b_.Close(False)

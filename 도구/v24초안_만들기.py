@@ -28,6 +28,8 @@ from openpyxl.workbook.properties import CalcProperties
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = r"C:\Users\윈도우\OneDrive\Desktop\운동"
 SRC = ROOT + r"\운동프로그램_14일사이클_v23.xlsx"
+if not os.path.exists(SRC):   # 2026-12-19 v24 적용 뒤 v23은 이전버전/으로
+    SRC = ROOT + r"\이전버전\운동프로그램_14일사이클_v23.xlsx"
 OUT = ROOT + r"\자료\v24_상하6일_초안.xlsx"
 if os.path.exists(OUT) and "--force" not in sys.argv:
     sys.exit(f"[중단] {OUT} 있음 — 엑셀에서 고친 게 있으면 먼저 스크립트에 접고 --force로 다시 돌릴 것.")
@@ -610,6 +612,8 @@ def wu_ramp(steps, why, src, hack=False):
     wks = [reps * 3 + 10 for _, reps, _ in steps]      # 앱 램프 수행 초(반복 × 3 + 10)
     rts = [rt for _, _, rt in steps]; n = len(steps)
     def make(tx):
+        return dict(_make(tx), steps=list(steps))      # 앱 정식용 — 램프 단계(비율 | bar | sled, 반복, 휴식)
+    def _make(tx):
         return new(name=tx["name"] + " 램프", mg="웜업 램프", s=n, w="=" + '&" · "&'.join(wx(p) for p, _, _ in steps),
                    r=" · ".join(str(reps) for _, reps, _ in steps), wk=round(sum(wks) / n), rt=round(sum(rts) / n),
                    L="/".join(map(str, rts)), src=src, wu_of=tx["name"],
@@ -619,7 +623,12 @@ def wu_ramp(steps, why, src, hack=False):
     return make
 
 def wu_pre(why, src, w=None, r="6~8", how=None):
+    # 앱 정식용 예열 글({50%} = 앱이 그 종목 지금 무게로 kg 계산 · v23 앱 WARMUP과 같은 꼴)
+    app = (how.replace("본세트 무게의 50%", "{50%}").replace("홀드 무게의 50%", "{50%}") if how
+           else f"{w or '{50%}'} × {r}")
     def make(tx):
+        return dict(_make(tx), app=app)
+    def _make(tx):
         return new(name=tx["name"] + " 예열", mg="예열", s=1, w=w or '=IFERROR(ROUND({T}*0.5,0),"가볍게")', r=r,
                    wk=min(60, tx["wk"] or 60), rt=30, src=src, wu_of=tx["name"],     # 수행 ≤ 60(앱 예열 구간과 같음) · 휴식 60 → 30(사용자 2026-12-19)
                    chg="예열 1세트 — " + (how or "본세트 무게의 50% × 6~8") + ". " + why + ". 예열 뒤 30초 쉬고 본세트(앱 60초 · "

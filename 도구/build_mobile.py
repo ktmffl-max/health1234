@@ -57,8 +57,10 @@ CYCLE_LEN = 21   # 2026-12-13 3주 사이클(1 · 2주 = 14일 루틴 · 3주 = 
 # 14일 루틴 시작일 — 이 날 전 기록(v22 9 · 10일 사이클)은 일차 번호가 다르다. 지난번 비교는 이름 + 꼬리표로만 잇는다
 # 시작 전날 일차 고정 — 12/13(일)은 1주 일요일 운동(7일차 어깨 끝장 · 사용자 2026-12-13 "오늘 운동 1주차 일요일 운동으로").
 # 거꾸로 세면 21일차라 고정한다. 처음엔 14일차였다 — 12/11 팔 날 이틀 뒤라 팔 없는 7일차로
-PRE_DAYS = {"2026-12-13": "7"}
-PROG_START = "2026-12-13"   # 14일 루틴 첫 기록일 — 12/13(일)은 1사이클 앞 0사이클 14일차(사용자 2026-12-13 "오늘거도"). 기준일(C78)은 12/14 그대로
+# 2026-12-19 v24 — 12/13(v23 0사이클)도 이제 옛 기록(아래 PROG_START 전)이라 고정할 날이 없다
+PRE_DAYS = {}
+PROG_START = "2026-12-17"   # 2026-12-19 v24 첫 기록일 — 12/14 ~ 16은 v23 1 ~ 3일차(기준일 12/14 · 21일 틀 그대로라 일차 번호만 v24로 바뀐다). 그 전 기록 꼬리표는 세트기록.csv에서(old_tags)
+V23_START = "2026-12-13"    # v23(14일 · 21일) 첫 기록일 — 그 전은 v22. 옛 기록 꼬리표를 판마다 따로 둔다(일차 · 사이클 번호가 겹친다)
 
 
 def cycle_days(wb):
@@ -251,57 +253,23 @@ MICRO = {
 FALLBACK = {}
 # {(지금 일차, 종목): [옛 일차, …]} — 14일에선 이름으로 잇기 때문에 쓸 일이 거의 없다
 HIST_FROM = {}
+# 2026-12-19 v24 — 이름이 바뀐 종목의 지난번 = 옛 이름 + 옛 꼬리표 기록(앱 sHist · 세트기록 보기 표가 같이 쓴다).
+# 옛 이름이 v24에 아직 있으면 안 된다(그 이름 기록이 두 표에 갈라진다 — 빌드에서 막음)
+HIST_ALIAS = {
+    "레그 프레스 1": ("레그 프레스", ""),                     # 목 일반(사용자 이름 2026-12-16)
+    "레그 프레스 2": ("레그 프레스", "FST-7"),                # 토 FST-7
+    "케이블 로우 (오버 · 와이드 바)": ("케이블 로우", "오버 (양손 · 와이드 바 · 앉아서)"),
+    "케이블 로우 (언더 · 원암)": ("케이블 로우", "언더 (원암 · 벤치 짚고 숙여서)"),
+}
 MOVE = {}
 # 회전표에 없는(그립 고정) 자리인데 v22 기록은 그립 꼬리표가 붙어 있는 종목 — 이 꼬리표로 v22 같은 그립 기록과 잇는다(앱 sTags)
-FIXED_TAG = {
-    # 2026-12-13 3주차 스트렝스 주 — 등은 그립 고정(엑셀 사이클_그립회전 펼친 표 FIXED와 같은 글) · 같은 그립 지난번이 이어지게 회전표 글 그대로
-    ("15", "인클라인 덤벨 로우"): "오버 넓게",       # 2026-12-13 밤 15 ↔ 17 맞바꿈(사용자)
-    ("16", "케이블 로우"): "뉴트럴 (양손 · 넓은 패럴렐 손잡이 · 앉아서)",   # 2026-12-13 밤 16 ↔ 18 맞바꿈(사용자)
-    ("16", "풀업 (어시스트 가능)"): "오버",
-    ("17", "랫풀다운"): "언더 (양손)",
-    ("18", "해머 스트랭스 로우"): "오버 넓게 (양손)",
-    ("19", "원암 덤벨 로우"): "팔꿈치 붙임",
-    ("20", "랫풀다운"): "뉴트럴 (양손)",
-    ("20", "하이로우 머신"): "언더 · 원암",   # 2026-12-13 밤 양손 → 원암(사용자) — 9일차 언더 원암 차례 꼬리표와 같은 글이라 지난번이 이어진다
-    ("13", "해머 스트랭스 로우"): "오버 넓게 (양손)",   # 2주 토 — 늘 오버 넓게 양손(3일차만 회전)
-    ("3", "인클라인 덤벨 로우"): "오버 넓게",          # 반내전 뺌 → 늘 오버(2026-12-11 사이클_그립회전)
-    ("9", "인클라인 덤벨 로우"): "오버 넓게",
-}
+FIXED_TAG = {}   # 2026-12-19 v24 — 고정 그립도 엑셀 사이클_그립회전 주기 1 줄로 적는다(v23 일차 꼬리표 표는 지움)
 WU_DEFAULT = "{50%} × 6~8"   # 2026-11-15 사용자 — 앱이 늘 그 종목 지금 무게로 kg 계산(wuT)
 # 예열 1세트(2026-10-24 사용자) — 그날 첫 관절 · 늘어난 자세 · 이력 부위만. {(일차, 종목): 방법 | None(기본) | (글자, 세트 수)}
 # 2026-12-14 14일 일차로 옮김 — 같은 성격의 v22 날에서: 1 ← 1 · 2 ← 2 · 3 ← 3 · 6 ← 9(팔 A) · 8 ← 4 · 10 ← 6(팔 B) · 11 ← 10 · 12 ← 7
-WARMUP = {
-    ("1", "레그 컬"): None,                                       # 패드로 늘어난 자세 · 첫 무릎 굽힘
-    ("1", "인클라인 덤벨 컬"): None,                              # 2026-12-14 1주 토 → 1주 월 맨 끝 — 그날 첫 팔꿈치 · 늘어난 자세 · 오른 앞 어깨
-    ("1", "아우터 타이 (힙 외전)"): None,                         # 2026-12-07 1번(스쿼트 앞 · 이너와 SS 첫째) — 그날 첫 고관절
-    ("8", "아우터 타이 (힙 외전)"): None,                         # 2주 월도 1 · 2번 아우터 ↔ 이너가 맨 앞
-    ("2", "딥스"): "어시스트 많이 걸고 × 8 · 맨 아래 깊이를 천천히 — 어깨 늘어나는 구간 확인",
-    ("3", "해머 스트랭스 로우"): None,
-    ("12", "루마니안 데드리프트"): None,                          # 햄스트링 근위부 이력
-    ("11", "원암 케이블 레터럴 레이즈 (부분 반복 0~45°)"): None,  # 그날 첫 어깨
-    ("11", "업라이트 로우 (EZ바 · 넓은 그립)"): None,             # 오른쪽 앞 어깨 이력
-    # 1주 토 팔 A(= v22 9일차) — 삼두 먼저(딥스 1번 · 2026-11-29) · EZ바 컬 램프 3세트({N%}는 앱이 그 종목 무게로 kg)
-    ("6", "어시스트 딥스 (상체 세워서)"): ("2세트 — 어시스트 많이 걸고 × 8 · 얕게 → 본세트보다 조금 많이 걸고 × 6 · 본세트 깊이까지 — 오른쪽 앞 어깨 확인", 2),
-    ("6", "EZ바 컬"): "램프 3세트 — 봉만 × 12 → {50%} × 8 → {70%} × 4 · 세트 사이 30~45초 · 한계 근처 금지",
-    ("6", "케이블 오버헤드 익스텐션 (로프)"): None,               # 늘어난 자세 · 팔꿈치(3번 · 해머 컬과 SS 첫째)
-    # 2주 수 팔 B(= v22 6일차) — 로프 푸쉬다운 1번(그날 첫 팔꿈치) · 덤벨 오버헤드 · 인클라인 컬(늘어난 자세 · 오른 앞 어깨)
-    ("10", "로프 푸쉬다운"): None,
-    ("10", "시티드 덤벨 오버헤드 익스텐션"): None,
-    ("10", "인클라인 덤벨 컬"): None,
-    ("10", "넥 익스텐션 (플레이트)"): "무게 없이 머리만 앞뒤로 × 15씩 — 그날 첫 목 · 가동범위부터",
-    # 2026-12-13 3주차 스트렝스 주 — 무거운 줄은 램프를 예열 칸에({N%} = 그 줄 무게의 %) · 아우터는 그날 첫 고관절
-    ("15", "아우터 타이 (힙 외전)"): None,
-    ("15", "스쿼트 (3회)"): ("램프 4세트 — 빈 봉 × 5 → {50%} × 5 → {70%} × 3 → {85%} × 1 · 세트 사이 60~120초", 4),
-    ("15", "시티드 바벨 밀리터리 프레스 (5회)"): ("램프 2세트 — 빈 봉 × 5 → {70%} × 3", 2),
-    ("16", "벤치프레스 (3회)"): ("램프 4세트 — 빈 봉 × 8 → {50%} × 5 → {70%} × 3 → {85%} × 1 · 세트 사이 60~120초", 4),
-    ("17", "데드리프트 (3회)"): ("램프 3세트 — 60kg × 5 → {70%} × 3 → {85%} × 1 · 세트 사이 60~120초", 3),
-    ("18", "시티드 바벨 밀리터리 프레스 (3회)"): ("램프 3세트 — 빈 봉 × 5 → {60%} × 3 → {80%} × 1", 3),
-    ("18", "클로즈그립 벤치프레스"): "{70%} × 5",
-    ("19", "아우터 타이 (힙 외전)"): None,
-    ("19", "정지 스쿼트 (2초)"): ("램프 3세트 — 빈 봉 × 5 → {60%} × 3 → {80%} × 2 · 멈춤 연습", 3),
-    ("19", "시티드 덤벨 오버헤드 익스텐션"): None,                # 2026-12-13 오후 팔 매일 4 — 늘어난 자세 · 그날 첫 삼두(10일차와 같은 이유)
-    ("20", "정지 벤치프레스"): ("램프 3세트 — 빈 봉 × 8 → {60%} × 5 → {80%} × 2 · 멈춤 연습", 3),
-}
+# 2026-12-19 v24 — 예열 · 램프는 엑셀 일차 시트의 '웜업' 줄이 원본이다(parse_day가 그 줄을 다음 같은 이름 종목에 붙인다).
+# 이 표는 엑셀에 웜업 줄이 없는 종목에 덧붙일 때만 — 키 (일차, 이름) · 값 글자 또는 (글자, 세트 수)
+WARMUP = {}
 
 
 # 2026-11-10 사용자 요청 — 무릎(왼 슬개골 아래) 부하 종목은 세션 타이머에 노랑 경고 띠. 기준은 통증 3/10 · 다음 날 아침 더 나쁘지 않을 것
@@ -309,30 +277,20 @@ _KN = "무릎 · 통증 3/10 이하 · 다음 날 아침 확인"
 # 2026-11-21 사용자 — 무릎 기간: 무릎 종목만 얕은 범위 부분 반복. 기간이 끝나면 _KP를 뗀다
 _KP = "무릎 기간 · 통증 없는 깊이까지만 · 3초 내리고 3초 올리기 · 무게 올리지 않기 · "
 # 2026-12-14 14일 일차로 — 1주 월 = v22 1일차 · 2주 월 = v22 4일차(핵) · 금 둘 = v22 4 · 7일차 무릎 보조
+# 2026-12-19 v24 — 일차 말고 종목 이름으로(같은 종목이 1 · 2주 · 스트렝스 주에 다 있다). 글은 v23 그대로
 KNEE = {
-    ("1", "스쿼트"): _KP + "세이프티를 그 깊이에 · 증량 멈춤(결과 O 누르지 않기) · " + _KN,
-    # 2026-12-07 사용자 — 아침 1 · 운동 중 2로 레그 프레스만 FST-7 복귀(_KP 뗌)
-    ("1", "레그 프레스"): "무릎 · FST-7 복귀 · 바닥에서 튕기지 않기 · 통증 3/10 넘으면 그날 일반 4세트 · 다음 날 아침 확인",
-    ("1", "불가리안 스플릿 스쿼트 (상체 숙여서)"): _KP + "뒷무릎 바닥까지 안 내림 · 왼다리 앞일 때 무릎 안쪽 모임 · " + _KN,
-    ("1", "레그 익스텐션"): _KP + "맨 위 잠그지 않기 · 드롭은 3/10 이하일 때만 · " + _KN,
-    ("12", "레그 익스텐션 등척 홀드 (무릎 60°)"): "무릎 · 버티는 동안 통증 3/10 이하 · 잠그지 않기",   # 2026-12-14 2주 월 → 2주 금(사용자)
+    "스쿼트": _KP + "세이프티를 그 깊이에 · 증량 멈춤(결과 O 누르지 않기) · " + _KN,
+    "불가리안 스플릿 스쿼트 (상체 숙여서)": _KP + "뒷무릎 바닥까지 안 내림 · 왼다리 앞일 때 무릎 안쪽 모임 · " + _KN,
+    "레그 익스텐션": _KP + "맨 위 잠그지 않기 · 드롭은 3/10 이하일 때만 · " + _KN,
+    "레그 익스텐션 등척 홀드 (무릎 60°)": "무릎 · 버티는 동안 통증 3/10 이하 · 잠그지 않기",
+    # 2026-12-07 사용자 — 아침 1 · 운동 중 2로 레그 프레스만 FST-7 복귀(_KP 뗌) · v24 토요일 레그 프레스 2
+    "레그 프레스 2": "무릎 · FST-7 · 바닥에서 튕기지 않기 · 통증 3/10 넘으면 그날 일반 4세트 · 다음 날 아침 확인",
+    "레그 프레스 1": "무릎 · 바닥에서 튕기지 않기 · " + _KN,
+    "레그 프레스 (발 높게)": _KP + _KN,
     # 2026-11-10 사용자 — 뒤꿈치가 뜨고 앞꿈치로 밀면 자세 무너짐 → 뒤꿈치가 실패 기준
-    ("8", "핵 스쿼트"): "무릎 · 빈 썰매 · 램프에서 3/10 넘으면 그날 핵 빼기 · 뒤꿈치 뜨기 시작하면 그 세트 끝 · 발 반 발 위 · 통증 3/10 이하 · 다음 날 아침 확인",
-    ("8", "레그 프레스"): "무릎 · 바닥에서 튕기지 않기 · " + _KN,
-    ("8", "불가리안 스플릿 스쿼트 (상체 숙여서)"): _KP + "뒷무릎 바닥까지 안 내림 · 왼다리 앞일 때 무릎 안쪽 모임 · " + _KN,
-    ("8", "레그 익스텐션"): _KP + "맨 위 잠그지 않기 · " + _KN,
-    ("5", "레그 프레스 (발 높게)"): _KP + _KN,
-    ("5", "레그 익스텐션"): _KP + "맨 위 잠그지 않기 · " + _KN,
-    ("12", "레그 프레스 (발 높게)"): _KP + _KN,
-    ("12", "레그 익스텐션"): _KP + "맨 위 잠그지 않기 · " + _KN,
-    # 2026-12-13 3주차 스트렝스 주
-    ("15", "스쿼트 (3회)"): "무릎 기간 · 아침 · 운동 중 0~1일 때만 이 무게 · 2 이상이면 아래 판정 칸 [무릎 2+] — 무게가 정지 스쿼트 무게로 바뀌고 그날만 판정 없음 3 × 3 · 깊이는 통증 없는 데까지(세이프티) · " + _KN,
-    ("19", "정지 스쿼트 (2초)"): "무릎 · 깊이는 통증 없는 데까지 · 바닥에서 튕기지 않기 · " + _KN,
-    # 2026-12-13 저녁 3주차 볼륨 채움 — 1 · 2주 같은 종목과 같은 말
-    ("15", "레그 프레스"): "무릎 · 바닥에서 튕기지 않기 · " + _KN,
-    ("15", "레그 익스텐션"): _KP + "맨 위 잠그지 않기 · " + _KN,
-    ("19", "레그 프레스 (발 높게)"): _KP + _KN,
-    ("19", "레그 익스텐션"): _KP + "맨 위 잠그지 않기 · " + _KN,
+    "핵 스쿼트": "무릎 · 빈 썰매 · 램프에서 3/10 넘으면 그날 핵 빼기 · 뒤꿈치 뜨기 시작하면 그 세트 끝 · 발 반 발 위 · 통증 3/10 이하 · 다음 날 아침 확인",
+    "스쿼트 (3회)": ("무릎 기간 · 아침 · 운동 중 0~1일 때만 이 무게 · 2 이상이면 아래 판정 칸 [무릎 2+] — 그날 × 0.8 · 같은 세트 × 3 · "
+                   "판정 없음 · 깊이는 통증 없는 데까지 · 세이프티를 그 깊이에"),
 }
 
 
@@ -354,43 +312,11 @@ _LCURL = lambda **k: {"of": "레그 컬", "n": "라잉 레그 컬 (가볍게)", 
 # 2026-11-12 사용자 — 머신 체스트 프레스 본세트가 케이블 플라이 FST-7로 바뀌어 예열은 옛 본세트 32 × 50% = 16 고정
 _MCP = {"ss": [{"w": "16", "n": "머신 체스트 프레스 (가볍게)", "mg": "흉근 · 5회 이상 남김", "pct": 0.5, "r": "12~15", "wk": 40, "rt": 30}], "s": 2}
 # 2026-12-14 14일 일차로 — 일차 시트 웜업 칸(14일_정식_만들기.py가 v22 같은 성격의 날에서 옮겨 적음)과 같은 순서
-WU_SESSION = {
-    # 1주 월(= v22 1일차) — 스쿼트 램프는 세션 타이머 안(WU_INSESSION · 1 · 2번 아우터 ↔ 이너 뒤 스쿼트 직전)
-    "1": [_SF, _SOL, *_HIP, {"ss": [_LEGX(rt=10), _LCURL(rt=20)], "s": 2}],
-    "2": [_ER, _BB, _MCP, {"ramp": 1}],                               # 1주 화 벤치(= v22 2일차)
-    "3": [_BB, _LAT(3)],                                              # 1주 수 등(= v22 3일차)
-    "4": [_ER, _BB],                                                  # 1주 목 프레스(= v22 5일차) — 프레스 램프는 세션 안
-    # 1주 금 데드(= v22 7일차) — 라잉 레그 컬은 1일차 레그 컬 무게(ofDay)
-    "5": [_SF, _SOL, *_HIP, {"ss": [_LCURL(ofDay="1", rt=30)], "s": 2}, {"ramp": 1}],
-    # 2주 월 핵(= v22 4일차 · 핵 복귀 뒤라 빈 썰매 · 램프를 늘 넣는다)
-    "8": [{"n": "글루트 브릿지 (맨몸)", "mg": "둔근", "w": "맨몸", "r": "15", "s": 1, "wk": 45, "rt": 15},
-          {"n": "왼발목 무릎 벽 밀기", "mg": "발목", "w": "맨발", "r": "10~15", "s": 1, "wk": 60, "rt": 15},
-          *_HIP,
-          {"ss": [_LEGX(ofDay="1", rt=30)], "s": 2},
-          {"n": "핵 스쿼트 (빈 썰매)", "mg": "발 반 발 위 · 왼 앞꿈치 쏠림 확인 · 왼 무릎 3/10 넘으면 그날 핵 빼기", "w": "원판 없이", "r": "10", "s": 1, "wk": 35, "rt": 45},
-          {"pctOf": "핵 스쿼트", "rows": [[0.5, 8, 60], [0.75, 4, 90]]}],
-    # 2주 화 가슴등 ①(= v22 8일차) — 2번 인클라인 바벨 램프
-    "9": [_BB, _LAT(2), _MCP, {"pctOf": "#2", "rows": [["bar", 5, 45], [0.6, 5, 60], [0.75, 3, 90], [0.9, 1, 120]]}],
-    "11": [_ER],                                                      # 2주 목 삼각(= v22 10일차)
-    "12": [_SF, _SOL, *_HIP, {"ss": [_LCURL(ofDay="1", rt=30)], "s": 2}],   # 2주 금 루마니안 — 데드 램프 없음
-    "13": [_BB, _LAT(2), _MCP],                                       # 2주 토 가슴등 ② — 바벨 없음
-    # 3주차 스트렝스 주(2026-12-13) — 무거운 줄 램프는 그 줄 예열 칸(WARMUP)
-    "15": [_SF, _SOL, *_HIP, {"ss": [_LEGX(ofDay="1", rt=10), _LCURL(ofDay="1", rt=20)], "s": 2}],
-    "16": [_ER, _BB, _MCP],
-    "17": [_SF, _SOL, *_HIP, {"ss": [_LCURL(ofDay="1", rt=30)], "s": 2}],
-    "18": [_ER, _BB],
-    "19": [_SF, _SOL, *_HIP, {"ss": [_LEGX(ofDay="1", rt=10), _LCURL(ofDay="1", rt=20)], "s": 2}],
-    "20": [_ER, _BB, _MCP],
-}
+# 2026-12-19 v24 — 운동 전 웜업은 사용자가 따로 한다("운동전 웜업은 내가 따로 할테니" · 2026-12-19) → 앱 웜업 타이머 없음
+WU_SESSION = {}
 # 세션 안에 있는 램프
-WU_INSESSION = {
-    # 2026-12-07 사용자 — 1일차 아우터 ↔ 이너 본세트 2라운드 뒤 스쿼트 직전에 램프 전부
-    "1": {"before": "스쿼트", "items": [{"ramp": 1}]},
-    # 1주 목 — 원암 레터럴 · 후면 뒤 프레스 직전(2026-11-07 사용자 · 빈 봉 2세트 → 75% 1세트 · 20 이하면 건너뜀)
-    "4": {"before": "시티드 바벨 밀리터리 프레스",
-          "items": [{"n": "프레스 램프", "mg": "웜업 램프", "w": "20", "r": "5", "s": 2, "wk": 25, "rt": 60},
-                    {"n": "프레스 램프 (75%)", "mg": "웜업 램프", "pct": 0.75, "r": "3", "s": 1, "wk": 15, "rt": 90}]},
-}
+# 2026-12-19 v24 — 엑셀 '웜업 램프' 줄에서 만든다(parse_day → day["wuIn"]). 여기 적으면 그 일차는 이 값이 이긴다
+WU_INSESSION = {}
 
 
 def pick_latest(folder):
@@ -611,6 +537,52 @@ ACC_BY_ROW = {11 + _i: _k for _i, (_k, _ko, _d, _n) in enumerate(_ACC) if _k not
 ACC_REF = re.compile(r"^=시작중량_설정!\$E\$(\d+)$")
 
 
+WU_HOW = re.compile(r"^예열 (\d+)세트 — (.+?)\. ")
+
+
+def wu_row(ws, wsf, r, C):
+    """엑셀 일차 시트의 웜업 줄 하나(A열 '웜업') → {'of': 붙을 종목, 'kind': 'ramp' | 'pre', …}. 2026-12-19 v24 — 엑셀이 원본.
+    램프(C열 '웜업 램프'): D열 수식 '=MAX(20,ROUND(D18*0.4,0))&" · "&…'에서 단계별 비율(20 = 빈 봉 · "썰매" = 빈 썰매) ·
+    F열 '5 · 5 · 3' 반복 · L열 '30/45/60' 휴식 → 세션 타이머 램프 항목(같은 단계가 이어지면 세트로 합침).
+    예열(C열 '예열'): J열 '예열 1세트 — 본세트 무게의 50% × 6~8. …'의 앞 문장 → 앱 예열 글({50%} = 앱이 지금 무게로 kg)."""
+    g = lambda k: ws.cell(r, C(k)).value if C(k) else None
+    name, kind = s(g("종목")), s(g("근육군"))
+    if kind == "웜업 램프":
+        of = re.sub(r"\s*램프$", "", name)
+        f = s(wsf.cell(r, C("중량(Kg)")).value) if wsf is not None else ""
+        parts = f.lstrip("=").split('&" · "&') if f.startswith("=") else []
+        reps = [x.strip() for x in s(g("횟수")).split("·")]
+        rl = s(g("세트별 휴식(초)"))
+        rests = [int(num(x)) for x in rl.split("/")] if rl else []
+        items = []
+        for k, p in enumerate(parts):
+            rp = reps[k] if k < len(reps) else reps[-1]
+            rt = rests[k] if k < len(rests) else int(num(g("휴식(초)")))
+            if '"썰매"' in p:
+                it = {"n": f"{of} 램프 (빈 썰매)", "w": "원판 없이"}
+            elif p.strip() == "20":
+                it = {"n": f"{of} 램프 (빈 봉)", "w": "20"}
+            else:
+                m = re.search(r"\*([\d.]+)", p)
+                if not m:
+                    sys.exit(f"[중단] {ws.title} {r}행 '{name}' — 램프 단계 '{p}'를 못 읽었습니다(비율 · 20 · \"썰매\"만).")
+                pc = float(m.group(1))
+                it = {"n": f"{of} 램프 ({round(pc * 100)}%)", "pct": pc}
+            it.update(mg="웜업 램프", r=str(rp), s=1, wk=int(num(rp)) * 3 + 10, rt=rt)
+            pv = items[-1] if items else None
+            if pv and (pv.get("pct"), pv.get("w"), pv["r"], pv["rt"]) == (it.get("pct"), it.get("w"), it["r"], it["rt"]):
+                pv["s"] += 1
+            else:
+                items.append(it)
+        if not items:
+            sys.exit(f"[중단] {ws.title} {r}행 '{name}' — 램프 무게 칸 수식을 못 읽었습니다: {f[:60]!r}")
+        return {"of": of, "kind": "ramp", "items": items}
+    m = WU_HOW.match(s(g("메모")))
+    t = (m.group(2) if m else WU_DEFAULT).replace("본세트 무게의 50%", "{50%}").replace("홀드 무게의 50%", "{50%}")
+    return {"of": re.sub(r"\s*예열$", "", name), "kind": "pre", "t": t, "s": int(num(g("세트"), 1)) or 1,
+            "wk": int(num(g("수행(초)"))), "rt": int(num(g("휴식(초)")))}
+
+
 def parse_day(ws, wsf=None):
     """요일 시트 하나를 파싱해 dict로. 재택 · 복귀 양쪽 레이아웃 모두 처리.
     wsf = 같은 시트의 수식 판(있으면 D열 증량표 연결로 보조 추적을 고른다)."""
@@ -677,7 +649,7 @@ def parse_day(ws, wsf=None):
         cols[s(ws.cell(hdr, c).value)] = c
     C = lambda name: cols.get(name)
 
-    groups, current, flat = [], None, []
+    groups, current, flat, pend = [], None, [], []
     r = hdr + 1
     while r <= ws.max_row:
         a, b = s(ws.cell(r, 1).value), s(ws.cell(r, C("종목")).value)
@@ -687,6 +659,10 @@ def parse_day(ws, wsf=None):
             day["total"] = int(num(ws.cell(r, C("세트")).value))
             r += 1
             break
+        if a == "웜업" and b:                      # 2026-12-19 v24 — 웜업 줄(램프 · 예열)은 종목이 아니라 뒤의 같은 이름 종목에 붙는다
+            pend.append(wu_row(ws, wsf, r, C))
+            r += 1
+            continue
         if a and not b:                           # 그룹 머리글 (둔근 / 팔 / 복부)
             current = [a, []]
             groups.append(current)
@@ -735,8 +711,17 @@ def parse_day(ws, wsf=None):
                     item["wus"] = wn
             if is_back(ws) and item["name"] in MICRO:
                 item["mic"] = MICRO[item["name"]]
-            if is_back(ws) and wk_ in KNEE:
-                item["kn"] = KNEE[wk_]
+            if is_back(ws) and item["name"] in KNEE:      # 2026-12-19 v24 — 이름으로
+                item["kn"] = KNEE[item["name"]]
+            for w in [w for w in pend if w["of"] == item["name"]]:
+                pend.remove(w)
+                if w["kind"] == "ramp":
+                    day["wuIn"] = {"before": item["name"], "items": w["items"]}
+                else:
+                    item["wu"], item["wut"] = True, w["t"]
+                    if w["s"] > 1:
+                        item["wus"] = w["s"]
+                    item["wuwk"], item["wurt"] = w["wk"], w["rt"]
             if trk:
                 # 중량은 앱이 주차로 낸다 — 엑셀 캐시값은 C4가 늦으면 지난 주 값이다
                 item["lift"], item["trk"] = trk, True
@@ -773,6 +758,8 @@ def parse_day(ws, wsf=None):
             (current[1] if current else flat).append(item)
         r += 1
 
+    if pend:
+        print(f"  [알림] {ws.title} 웜업 줄 {[w['of'] for w in pend]} — 뒤에 같은 이름 종목이 없어 버렸습니다.")
     day["groups"] = groups or None
     day["ex"] = flat
     if day["total"] == 0:
@@ -1029,7 +1016,7 @@ def parse_cycle_plan(wb):
             sys.exit("        워크북을 엑셀로 열어 Ctrl+Alt+F9 (전체 재계산) 후 저장하고 다시 실행하세요.")
         rows.append([d, body, sets, int(num(ws.cell(r, c_min).value))])
     if hdr and hdr > 5:          # v23 — 표 위가 해설(A1 제목 · A2~ '·' 줄)
-        notes = [["14일 루틴", [s(ws.cell(r, 1).value).lstrip("· ").strip() for r in range(2, hdr)
+        notes = [["사이클 구성", [s(ws.cell(r, 1).value).lstrip("· ").strip() for r in range(2, hdr)
                                if s(ws.cell(r, 1).value).startswith("·")]]]
         sub = s(ws.cell(1, 1).value)
     else:
@@ -1046,15 +1033,24 @@ def parse_cycle_check(wb):
     if "사이클_부위별" in wb.sheetnames:
         ws = wb["사이클_부위별"]
         hdr = next((r for r in range(1, 15) if s(ws.cell(r, 1).value) == "근육군"), None)
+        hc = {s(ws.cell(hdr, c).value): c for c in range(1, ws.max_column + 1)} if hdr else {}
+        find = lambda *keys: next((c for h, c in hc.items() if any(k in h for k in keys)), None)
+        c_cyc = find("21일 세트", "14일 세트")
+        c_wk = hc.get("주당") or find("주당")
+        c_days = find("하는 날")
+        c_old = next((c for h, c in hc.items() if "주당" in h and c != c_wk and ("v22" in h or "v23" in h)), None)
+        old_lab = s(ws.cell(hdr, c_old).value) if hdr and c_old else ""
         rows = []
         for r in range((hdr or 99) + 1, ws.max_row + 1):
             name = s(ws.cell(r, 1).value)
             if not name or name.startswith(("·", "[")):
                 break
-            cyc, wk = num(ws.cell(r, 2).value), num(ws.cell(r, 3).value)
-            days, old = s(ws.cell(r, 4).value), ws.cell(r, 5).value
+            wk = num(ws.cell(r, c_wk).value) if c_wk else 0
+            cyc = num(ws.cell(r, c_cyc).value) if c_cyc else round(wk * CYCLE_LEN / 7, 1)   # v24 표는 주당만 — 사이클 = 주당 × 3
+            days = s(ws.cell(r, c_days).value) if c_days else ""
+            old = ws.cell(r, c_old).value if c_old else None
             desc = " · ".join(x for x in (days and f"하는 날 {days}",
-                                         isinstance(old, (int, float)) and f"v22 주당 {half(old)}") if x)
+                                         isinstance(old, (int, float)) and f"{old_lab} {half(old)}") if x)
             rows.append([name, half(cyc), half(wk), "", "", "", "" if name == "합계" else desc])
         return rows
     ws = wb["사이클_계획"]
@@ -1539,7 +1535,8 @@ def old_tags(path):
             d, n = row.get("날짜") or "", row.get("종목") or ""
             m = re.match(r"^(.*?) \[(.+)\]$", n)
             if d < PROG_START and m:
-                out.setdefault(f"{row.get('일차') or ''}|{row.get('사이클') or ''}", {})[m.group(1)] = m.group(2)
+                era = "v22" if d < V23_START else "v23"      # 2026-12-19 v24 — 판마다 일차 · 사이클 번호가 겹친다
+                out.setdefault(f"{era}|{row.get('일차') or ''}|{row.get('사이클') or ''}", {})[m.group(1)] = m.group(2)
     return out
 
 
@@ -1593,7 +1590,12 @@ def build(xlsx_path, out_path):
             data["back"][d] = {"t": "휴식", "sub": "", "rest": True}
     data["back"] = {d: data["back"][d] for d in order}
     data["backOrder"] = order
-    data["wuPlan"], data["wuIn"] = WU_SESSION, WU_INSESSION
+    data["wuPlan"] = WU_SESSION
+    # 2026-12-19 v24 — 세션 안 램프는 엑셀 램프 줄에서(일차마다 하나 · 그 종목 직전). 상수 표가 있으면 그 일차는 상수
+    data["wuIn"] = {d: data["back"][d].pop("wuIn") for d in order if data["back"][d].get("wuIn")}
+    data["wuIn"].update(WU_INSESSION)
+    for dd in data["home"].values():
+        dd.pop("wuIn", None)
     # 등 그립 회전(2026-11-01) — 회전표 종목을 일차 시트 종목에 붙인다. 이름이 안 맞으면 빌드에서 바로 알린다
     gr = parse_grip_rotation(wb)
     data["gripRot"] = gr
@@ -1669,6 +1671,12 @@ def build(xlsx_path, out_path):
         data["histFrom"][f"{d}|{name}"] = list(src)
     # 2026-12-14 14일 루틴 — 지난번 비교를 일차 말고 이름 + 꼬리표로(앱 sHist · recTag)
     data["progStart"] = PROG_START
+    data["v23Start"] = V23_START
+    names = {e["name"] for d in order for e in all_ex(data["back"][d])}
+    for new, (old, _) in HIST_ALIAS.items():
+        if new not in names or old in names:
+            sys.exit(f"[중단] 기록 이어 보기 '{new}' ← '{old}' — 새 이름은 일차 시트에 있고 옛 이름은 없어야 합니다.")
+    data["histAlias"] = {k: list(v) for k, v in HIST_ALIAS.items()}
     data["preDays"] = PRE_DAYS
     data["oldTags"] = old_tags(Path(__file__).resolve().parent / "세트기록.csv")
     seen = {}
@@ -2290,6 +2298,22 @@ function renameKeys(o){ let ch=false;
   for(const k in RENAMED){ if(o&&o[k]){ if(!o[RENAMED[k]]) o[RENAMED[k]]=o[k]; delete o[k]; ch=true; } }
   return ch; }
 if(renameKeys(OV.ex)) try{ localStorage.setItem(OVK, JSON.stringify(OV)); }catch(e){}
+/* 2026-12-19 v24 — 일차 번호가 바뀌었다(21일 틀 · 기준일은 그대로). 폰에 고쳐 둔 무게 · 수행 초('back|일차|이름')를 이름으로
+   v24 일차에 옮긴다 — 같은 이름이 여러 일차면 전부(같은 종목 = 같은 무게) · 엑셀 값(base)이 지금 칸과 같은 것을 먼저. 한 번만 */
+const V24MIG="wk-v24mig", v24Do=(()=>{ try{ return localStorage.getItem(V24MIG)!=="1"; }catch(e){ return false; } })();
+function v24Move(o,field){
+  if(!v24Do||!o) return false;
+  const byName={}; let ch=false;
+  for(const k in o){ const m=/^back\|(\d+)\|(.+)$/.exec(k); if(!m) continue;
+    (byName[m[2]]=byName[m[2]]||[]).push(o[k]); delete o[k]; ch=true; }
+  for(const n in byName){ const c=byName[n];
+    for(const t in (D.back||{})){ const d=D.back[t]; if(!d||d.rest) continue;
+      const e=(d.ex||[]).concat(d.groups?d.groups.reduce((a,g)=>a.concat(g[1]),[]):[]).find(x=>x.name===n); if(!e) continue;
+      const cur=String(field==="wk"?e.wk:e.w);
+      o["back|"+t+"|"+n]=c.find(v=>String(v.base)===cur)||c[c.length-1]; } }
+  return ch;
+}
+if(v24Move(OV.ex,"w")) try{ localStorage.setItem(OVK, JSON.stringify(OV)); }catch(e){}
 function exByKey(key){
   const p=key.split("|"), day=(p[0]==="home"?D.home:D.back)[p[1]];
   if(!day||day.rest) return null;
@@ -2308,6 +2332,8 @@ const OVTK="wk-ovt";
 let OVT={};
 try{ const o=JSON.parse(localStorage.getItem(OVTK)||"null"); if(o&&typeof o==="object") OVT=o; }catch(e){}
 if(renameKeys(OVT)) try{ localStorage.setItem(OVTK, JSON.stringify(OVT)); }catch(e){}
+if(v24Move(OVT,"wk")) try{ localStorage.setItem(OVTK, JSON.stringify(OVT)); }catch(e){}
+try{ if(v24Do) localStorage.setItem(V24MIG,"1"); }catch(e){}
 const saveOVT = () => { try{ localStorage.setItem(OVTK, JSON.stringify(OVT)); }catch(e){} };
 (function(){ let ch=false;
   ["home","back"].forEach(m=>{ const days=D[m]||{};
@@ -2457,11 +2483,15 @@ function tagsFor(day,round){
    이름(D.dual)은 6세트 이상이면 FST-7로 본다. 비교는 '양손' · 괄호 · 가운뎃점을 뺀 글자로(v22 '오버 넓게 · 양손' = '오버 넓게') */
 const PSTART=D.progStart||"2026-12-14";
 const isOldD = d => d<PSTART;
+/* 2026-12-19 v24 — 옛 기록은 v22 · v23 두 판이다(일차 · 사이클 번호가 겹쳐서 판을 키에 넣는다 · 빌드 old_tags와 같은 키) */
+const V23S=D.v23Start||"2026-12-13";
+const eraOf = d => d<V23S?"v22":"v23";
+const oldKey = (d,x) => eraOf(d)+"|"+x.day+"|"+(x.round==null?"":x.round);
 const tagKey = t => String(t||"").replace(/양손/g," ").replace(/[()·]/g," ").replace(/\s+/g," ").trim();
 function recTag(d,name){
   const x=SETS[d]; if(!x) return "";
   if(!isOldD(d)) return (x.round!=null?tagsFor(String(x.day),x.round)[name]:"")||"";
-  const ot=D.oldTags&&D.oldTags[String(x.day)+"|"+(x.round||"")];
+  const ot=D.oldTags&&D.oldTags[oldKey(d,x)];
   let t=(ot&&ot[name])||"";
   const L=(x.ex&&x.ex[name])||[];
   if((D.dual||[]).indexOf(name)>=0&&!/FST-7/.test(t)&&L.filter(y=>Object.keys(y).length).length>=6) t=t?t+" · FST-7":"FST-7";
@@ -2475,9 +2505,13 @@ const sE1 = L => { let m=null; L.forEach(x=>{ const w=parseFloat(x.w), r=parseIn
   if(/^\s*\d+(\.\d+)?\s*$/.test(x.w||"")&&w>0&&r>0){ const v=w*(1+r/30); if(m==null||v>m) m=v; } }); return m; };
 function sHist(day,name,date,k){
   const c=cycDayOf(date), cur=tagKey(c?(tagsFor(day,c.round)[name]||""):""), out=[];
+  const al=D.histAlias&&D.histAlias[name];   /* 2026-12-19 v24 — 이름이 바뀐 종목은 옛 이름 + 옛 꼬리표 기록도 */
   Object.keys(SETS).filter(d=>d<date).sort().reverse().some(d=>{
-    const x=SETS[d], L=(x.ex&&x.ex[name])||[]; if(!L.some(y=>Object.keys(y).length)) return false;
-    if(tagKey(recTag(d,name))!==cur) return false;
+    const x=SETS[d], has=L=>L.some(y=>Object.keys(y).length);
+    let L=(x.ex&&x.ex[name])||[], nm=name, want=cur;
+    if(!has(L)&&al){ L=(x.ex&&x.ex[al[0]])||[]; nm=al[0]; want=tagKey(al[1]); }
+    if(!has(L)) return false;
+    if(tagKey(recTag(d,nm))!==want) return false;
     out.push({date:d, round:x.round, dl:!!x.dl, day:String(x.day), old:isOldD(d), sets:L, e1:sE1(L)}); return out.length>=k; });
   return out;
 }
@@ -2485,12 +2519,12 @@ const sCellTxt = x => !x||!Object.keys(x).length ? "·" : x.r ? `${x.w||"?"}×${
 function sHistHTML(day,name,date){
   const H=sHist(day,name,date,2), tag=(()=>{ const c=cycDayOf(date); return c?(tagsFor(day,c.round)[name]||""):""; })();
   if(!H.length) return `<div class="sl-prev dim">지난번 기록 없음${tag?` — ${esc(tag)} 차례는 이번이 처음`:""}</div>`;
-  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${+h.date.slice(5,7)}/${+h.date.slice(8)} · ${h.old?"v22 ":""}${h.round===0?"시작 전날":(h.round||"?")+"사이클"+(h.dl?" 뒤 디로드":"")}${h.old||h.day!==String(day)?` · ${esc(h.day)}일차`:""})</span> ${
+  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${+h.date.slice(5,7)}/${+h.date.slice(8)} · ${h.old?eraOf(h.date)+" ":""}${h.round===0?"시작 전날":(h.round||"?")+"사이클"+(h.dl?" 뒤 디로드":"")}${h.old||h.day!==String(day)?` · ${esc(h.day)}일차`:""})</span> ${
     h.sets.map(sCellTxt).map(esc).join(" · ")}${h.e1?` · 1RM ${h.e1.toFixed(1)}`:""}</div>`;
   return line(H[0],"지난번","")+(H[1]?line(H[1],"지지난번"," dim"):"");
 }
 function sRowsOf(d){ const x=SETS[d], out=[]; if(!x) return out;
-  const tg=isOldD(d)?((D.oldTags&&D.oldTags[String(x.day)+"|"+(x.round||"")])||{}):sTags(x.day,x.round,Object.keys(x.ex));
+  const tg=isOldD(d)?((D.oldTags&&D.oldTags[oldKey(d,x)])||{}):sTags(x.day,x.round,Object.keys(x.ex));
   for(const n in x.ex){ const t=tg[n], nm=t?`${n} [${t}]`:n;
     x.ex[n].forEach((s,i)=>{ if(Object.keys(s).length)
       out.push([d,x.round!=null?x.round:"",x.day||"",nm,i+1,s.w||"",s.r||"",s.ok?"O":"",s.t||""]); }); }
@@ -2712,7 +2746,12 @@ function stackHTML(total){
    (복귀 수요일의 시티드 바벨 밀리터리 프레스 = 밀리터리 자리) 카드에는 그 날의 이름을 쓴다 */
 function liftCard(key,week,sets,name){
   const L=LIFT[key]; if(!L) return "";
-  const work=workWeight(key,week), rows=ramp(work);
+  const work=workWeight(key,week);
+  /* 2026-12-19 v24 — 엑셀 램프 줄이 있으면 그 단계 그대로(세션 타이머와 같은 무게 · 앱 기본 ramp는 없을 때만) */
+  const IN=mode==="back"&&D.wuIn?D.wuIn[tab]:null;
+  const rows=(IN&&IN.before===name&&IN.items&&IN.items.length)
+    ? IN.items.map(x=>({w:x.pct?Math.max(20,R(work*x.pct)):(parseFloat(x.w)||null), reps:parseInt(x.r,10)||x.r, sets:x.s}))
+    : ramp(work);
   /* 본세트 수는 종목표 1번 행이 정한다 — 메인 리프트는 어느 주차에도 빠지지 않는다 */
   const ws=(sets==null?L.sets:sets);
   if(ws===0) return `<section class="lift" style="--accent:${L.accent}"><div class="lift-top"><div class="lift-name">
@@ -3246,7 +3285,7 @@ function backCalHTML(){
   }
 
   return `<h2 class="daytitle">달력</h2>
-  <p class="daysub"><b>3주 사이클</b> — 1 · 2주 = 14일 루틴 · 3주 = 스트렝스 주(1주 월 = 1일차 · 일요일 7 · 14 · 21일차는 집)${CA&&CA.dlLen>0?` · 사이클 ${CA.dlEvery||CA.dlFirst}개마다 디로드 주 ${CA.dlLen}일`:""}. 오늘 할 일차는 날짜가 정한다(칸을 누르면 그 일차로) — 계획 없이 쉬면 엑셀 기준일을 뒤로.
+  <p class="daysub"><b>3주 사이클</b> — 1 · 2주 = v24 상하 6일(같은 주 두 번) · 3주 = 스트렝스 주(1주 월 = 1일차 · 12/21 = 8일차부터 v24 · 일요일 7 · 14 · 21일차는 자잘한 것)${CA&&CA.dlLen>0?` · 사이클 ${CA.dlEvery||CA.dlFirst}개마다 디로드 주 ${CA.dlLen}일`:""}. 오늘 할 일차는 날짜가 정한다(칸을 누르면 그 일차로) — 계획 없이 쉬면 엑셀 기준일을 뒤로.
     <b>중량은 사이클마다 한 칸</b> 오른다 — 1일차 칸에 그 사이클의 칸 번호가 적힌다.</p>
   ${head}
   <div class="cal-bar"><button id="cal-prev">‹</button>
@@ -3295,7 +3334,7 @@ function cycCheckHTML(){
   /* 2026-12-14 14일 루틴 — 엑셀 사이클_부위별 그대로(직접 세트 · 주당 = 14일 ÷ 2 · 하는 날 · v22 주당). MAV 판정 칸은 없다 */
   return `<h2 class="daytitle">세트 검산</h2>
   <p class="daysub">사이클_부위별 표 그대로 — 직접 세트만 센다. 주당 = ${CLEN}일 세트 × 7/${CLEN}.</p>
-  <table class="tbl"><thead><tr><th>부위</th><th>${CLEN}일</th><th>주당</th><th style="text-align:left">하는 날 · v22 주당</th></tr></thead><tbody>
+  <table class="tbl"><thead><tr><th>부위</th><th>${CLEN}일</th><th>주당</th><th style="text-align:left">하는 날 · 옛 판 주당</th></tr></thead><tbody>
   ${rows.map(([m,c,w,v,tag,vd,desc])=>`<tr><td${/합계|검산|실질/.test(m)?' style="font-weight:800"':""}>${esc(m)}</td>
     <td class="num" style="font-weight:800">${c}</td><td class="num">${w}</td>
     <td class="wrap" style="color:var(--mute);font-size:12.5px">${esc(desc||"")}</td></tr>`).join("")}
@@ -3705,15 +3744,17 @@ function tmSteps(d,week,from,Sf){
                                         st.push({p:"rest",t:RR[i]||90,e:pe,set:j,sets:r.sets,ramp:true}); } });
           return; }
         let w=x.w;
-        if(x.pct){ const m=(d.mains||[])[0]; if(!m||!LIFT[m[0]]) return;
-                   const v=Math.max(20,R(workWeight(m[0],week)*x.pct)); if(v<=20) return; w=String(v); }
+        /* 2026-12-19 v24 — %는 그 램프가 붙은 종목(before)의 지금 무게 기준(메인 · 스트렝스 3회 줄 · 인클라인 바벨 · 핵) */
+        if(x.pct){ const base=parseFloat(tmW(e)); if(!(base>0)) return;
+                   const v=Math.max(20,R(base*x.pct)); if(v<=20) return; w=String(v); }
         const pe={name:x.n,mg:x.mg,w:w,r:x.r,wk:x.wk,of:e};
         for(let j=1;j<=x.s;j++){ st.push({p:"work",t:x.wk,e:pe,set:j,sets:x.s,ramp:true});
                                  st.push({p:"rest",t:x.rt,e:pe,set:j,sets:x.s,ramp:true}); } });
       if(k===1&&e.wu){ const wn=e.wus||1;   /* 2026-11-29 예열 세트 수(9일차 딥스 2) */
         for(let j=1;j<=wn;j++){
-          st.push({p:"work",t:Math.min(WU_WK_MAX,armWk(e,e.wk)),e:e,set:1,sets:S(e),wu:true,wj:j,wn:wn});
-          st.push({p:"rest",t:WU_REST,e:e,set:1,sets:S(e),wu:true,wj:j,wn:wn});
+          /* 2026-12-19 v24 — 엑셀 예열 줄의 수행 · 휴식(예열 뒤 30초 · 사용자 '웜업은 빼지 말고 쉬는 시간만') */
+          st.push({p:"work",t:e.wuwk||Math.min(WU_WK_MAX,armWk(e,e.wk)),e:e,set:1,sets:S(e),wu:true,wj:j,wn:wn});
+          st.push({p:"rest",t:e.wurt!=null?e.wurt:WU_REST,e:e,set:1,sets:S(e),wu:true,wj:j,wn:wn});
         }
       }
       st.push({p:"work",t:armWk(e,e.wk)+(dp?e.drop:0),e:e,set:k,sets:S(e),drop:dp});

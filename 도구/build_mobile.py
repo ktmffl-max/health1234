@@ -51,7 +51,8 @@ DAY_SHEET = re.compile(r"^(?:D(\d+)|([월화수목금토일]))_")
 # 중량 · 주차는 그대로 날짜(토요일 넘김)로 세고, 오늘 몇 일차인지만 사이클 기준일에서 센다.
 # 시트 이름이 '사이클_<일차>_<내용>'이면 전부 잡는다 — 시트가 없는 일차는 휴식이다.
 # 2026-11-27 사용자 — 6 · 10일차도 선택 세션 시트가 생겼다(겨울 동안 · 하기 싫은 날은 쉰다 · 사이클_6_이두 · 사이클_10_삼각).
-CYCLE_SHEET = re.compile(r"^사이클_(\d+)_")
+CYCLE_SHEET = re.compile(r"^사이클_(\d+|[월화수목금토일]|스트렝스[A-D])_")
+STR_SL = "ABCD"   # 2026-12-20 사용자 — 3주(스트렝스 주) 월 ~ 목 = 스트렝스 A ~ D
 # 2026-12-14 v23 — 14일 루틴(2주 · 1주 월 = 1일차 · 일요일 7 · 14일차는 집). 사용자 2026-12-13 "응 이제 빌더 하자"
 CYCLE_LEN = 21   # 2026-12-13 3주 사이클(1 · 2주 = 14일 루틴 · 3주 = 스트렝스 주) · 14일 루틴: 14 · 옛 v22: 10(2026-11-14 9일차 팔 날 신설 · 8세션 + 선택 2)
 # 14일 루틴 시작일 — 이 날 전 기록(v22 9 · 10일 사이클)은 일차 번호가 다르다. 지난번 비교는 이름 + 꼬리표로만 잇는다
@@ -64,12 +65,46 @@ V23_START = "2026-12-13"    # v23(14일 · 21일) 첫 기록일 — 그 전은 v
 
 
 def cycle_days(wb):
-    found = []
+    """일차 시트 → [(안쪽 번호, 시트)] 1 ~ 21. 2026-12-20 v24(사용자 "21일차까지 이렇게 하지말고 … 스트렝스 a, b, c, d"):
+    요일 시트 '사이클_월_…'는 1 · 2주 그 요일(+ 3주 금 · 토 · 일) · '사이클_스트렝스A_…'는 3주 월(B 화 · C 수 · D 목).
+    앱 안쪽은 21일 틀(날짜 · 기록 · 그립 회전 · 디로드) 그대로 — 화면엔 요일 · 스트렝스 이름(D.dayLab). 옛 '사이클_8_…'도 읽는다"""
+    found = {}
     for name in wb.sheetnames:
         m = CYCLE_SHEET.match(name)
-        if m:
-            found.append((m.group(1), name))
-    return sorted(found, key=lambda p: int(p[0]))
+        if not m:
+            continue
+        k = m.group(1)
+        if k.isdigit():
+            found[k] = name
+        elif k in WEEKDAYS:
+            b = WEEKDAYS.index(k) + 1
+            for w in range(3):
+                if w < 2 or b > len(STR_SL):
+                    found.setdefault(str(b + 7 * w), name)
+        else:
+            found[str(15 + STR_SL.index(k[-1]))] = name
+    return sorted(found.items(), key=lambda p: int(p[0]))
+
+
+def day_label(i):
+    """안쪽 번호 → 날 이름 '1주 월' · '2주 화' · '스트렝스 A' · '3주 금'(v24_정식_만들기 day_lab과 짝)"""
+    i = int(i)
+    w, b = (i - 1) // 7 + 1, (i - 1) % 7
+    return f"스트렝스 {STR_SL[b]}" if w == 3 and b < len(STR_SL) else f"{w}주 {WEEKDAYS[b]}"
+
+
+def day_of_label(v):
+    """날 이름(또는 옛 일차 숫자) → 안쪽 번호 글자. 못 읽으면 None"""
+    if isinstance(v, (int, float)):
+        return str(int(v))
+    t = s(v).replace(" ", "")
+    m = re.fullmatch(r"(\d)주([월화수목금토일])", t)
+    if m:
+        return str((int(m.group(1)) - 1) * 7 + WEEKDAYS.index(m.group(2)) + 1)
+    m = re.fullmatch(r"스트렝스([A-D])", t)
+    if m:
+        return str(15 + STR_SL.index(m.group(1)))
+    return str(int(t)) if t.isdigit() else None
 
 
 def is_back(ws):
@@ -312,7 +347,41 @@ _LCURL = lambda **k: {"of": "레그 컬", "n": "라잉 레그 컬 (가볍게)", 
 # 2026-11-12 사용자 — 머신 체스트 프레스 본세트가 케이블 플라이 FST-7로 바뀌어 예열은 옛 본세트 32 × 50% = 16 고정
 _MCP = {"ss": [{"w": "16", "n": "머신 체스트 프레스 (가볍게)", "mg": "흉근 · 5회 이상 남김", "pct": 0.5, "r": "12~15", "wk": 40, "rt": 30}], "s": 2}
 # 2026-12-14 14일 일차로 — 일차 시트 웜업 칸(14일_정식_만들기.py가 v22 같은 성격의 날에서 옮겨 적음)과 같은 순서
-# 2026-12-19 v24 — 운동 전 웜업은 사용자가 따로 한다("운동전 웜업은 내가 따로 할테니" · 2026-12-19) → 앱 웜업 타이머 없음
+# 2026-12-19 v24 — 운동 전 웜업은 사용자가 따로 한다("운동전 웜업은 내가 따로 할테니")고 해서 비웠다가
+# 2026-12-20 사용자 "이거 웜업 타이머는 어디로 갔어??? 그리고 타이머 1차랑 2차 남겨주고" → 되살림 · 1차 · 2차 따로.
+# 엑셀엔 없다(그 말은 엑셀 얘기였다) — 이 표가 원본. 요일마다 {"2차": [...], "1차": [...]} · 스트렝스 A~D는 그 요일 것.
+# 내용은 v23 같은 성격의 날 그대로(램프 · 핵 빈 썰매는 이제 세션 안 — 엑셀 '웜업 램프' 줄이라 뺐다):
+#   월 1차 = v23 벤치 날 · 수 1차 = 프레스 날 · 금 1차 = 가슴등 ①(인클라인 바벨) · 화 = 스쿼트 날 · 목 = 데드 날 · 토 = 핵 날 ·
+#   일 · 어깨 2차 = 삼각 날(외회전). 팔 2차(화 · 목 · 토 아침)는 v23 팔 날처럼 따로 목록 없음 — 종목 앞 예열.
+# "ofDay": 요일 글자 = 같은 주 그 요일 일차의 무게(빌드가 안쪽 번호로 바꾼다 · 화 = 레그 익스텐션 · 레그 컬 있는 날)
+_AM_SH = {"2차": [_ER]}
+WU_V24 = {
+    "월": {**_AM_SH, "1차": [_ER, _BB, _MCP]},
+    "화": {"1차": [_SF, _SOL, *_HIP, {"ss": [_LEGX(rt=10), _LCURL(rt=20)], "s": 2}]},
+    "수": {**_AM_SH, "1차": [_ER, _BB]},
+    "목": {"1차": [_SF, _SOL, *_HIP, {"ss": [_LCURL(ofDay="화", rt=30)], "s": 2}]},
+    "금": {**_AM_SH, "1차": [_BB, _LAT(2), _MCP]},
+    "토": {"1차": [{"n": "글루트 브릿지 (맨몸)", "mg": "둔근", "w": "맨몸", "r": "15", "s": 1, "wk": 45, "rt": 15},
+                  {"n": "왼발목 무릎 벽 밀기", "mg": "발목", "w": "맨발", "r": "10~15", "s": 1, "wk": 60, "rt": 15},
+                  *_HIP, {"ss": [_LEGX(ofDay="화", rt=30)], "s": 2}]},
+    "일": {"1차": [_ER]},
+}
+
+
+def wu_plan(order):
+    """WU_V24 → 안쪽 번호마다 {"2차": [...], "1차": [...]} — ofDay 요일 글자는 같은 주 그 요일 번호로"""
+    out = {}
+    for d in order:
+        i = int(d)
+        o = (i - 1) // 7 * 7
+        P = WU_V24.get(WEEKDAYS[(i - 1) % 7])
+        if not P:
+            continue
+        fix = lambda y: {**y, "ofDay": str(o + WEEKDAYS.index(y["ofDay"]) + 1)} if y.get("ofDay") in tuple(WEEKDAYS) else y
+        out[d] = {g: [({**x, "ss": [fix(y) for y in x["ss"]]} if "ss" in x else fix(x)) for x in L] for g, L in P.items()}
+    return out
+
+
 WU_SESSION = {}
 # 세션 안에 있는 램프
 # 2026-12-19 v24 — 엑셀 '웜업 램프' 줄에서 만든다(parse_day → day["wuIn"]). 여기 적으면 그 일차는 이 값이 이긴다
@@ -995,7 +1064,8 @@ def parse_cycle_plan(wb):
     2026-12-14 v23(14일): 일차 | 주 · 요일 | 세션 | 세트 | 본운동(분) | 시트 — 구성 = '1주 월 · 하체(앞) A — 스쿼트'.
     옛 v22(10일): 5행부터 일차 | 구성 | 세트 | 분. 해설 = 표 위 A열 '·' 줄(v23) · 아래 첫 '[' 블록(v22)."""
     ws = wb["사이클_계획"]
-    hdr = next((r for r in range(1, 20) if s(ws.cell(r, 1).value) == "일차"), None)
+    hdr = next((r for r in range(1, 20) if s(ws.cell(r, 1).value) in ("일차", "날")), None)
+    named = bool(hdr) and s(ws.cell(hdr, 1).value) == "날"     # 2026-12-20 v24 — 첫 칸이 '1주 월' · '스트렝스 A' 꼴
     cols = {s(ws.cell(hdr, c).value): c for c in range(1, ws.max_column + 1)} if hdr else {}
     c_wd, c_body = cols.get("주 · 요일"), cols.get("세션") or cols.get("구성") or 2
     c_sets = cols.get("세트") or 3
@@ -1006,10 +1076,12 @@ def parse_cycle_plan(wb):
         v = ws.cell(r, 1).value
         if v is None:
             break
-        d = str(int(v)) if isinstance(v, (int, float)) else s(v)
+        d = day_of_label(v) if named else (str(int(v)) if isinstance(v, (int, float)) else s(v))
+        if d is None:
+            sys.exit(f"[중단] 사이클_계획 {r}행 '{s(v)}' — 날 이름은 '1주 월' · '스트렝스 A' · '3주 금' 꼴이어야 합니다.")
         sets = int(num(ws.cell(r, c_sets).value))
         body = s(ws.cell(r, c_body).value)
-        if c_wd and s(ws.cell(r, c_wd).value):
+        if not named and c_wd and s(ws.cell(r, c_wd).value):
             body = f"{s(ws.cell(r, c_wd).value)} · {body}"
         if sets == 0 and body and "휴식" not in body:
             print(f"[중단] 사이클_계획 {d}일차 '{body}' 세트가 0입니다 — 엑셀 수식 캐시가 비었습니다.")
@@ -1135,13 +1207,13 @@ def parse_grip_rotation(wb):
     for r in range(1, 6):
         if s(ws.cell(r, 1).value) == "회전 시작 사이클":
             start = int(num(ws.cell(r, 3).value, 0)) or None
-    hdr = next((r for r in range(1, 15) if s(ws.cell(r, 1).value) == "일차"), None)
+    hdr = next((r for r in range(1, 15) if s(ws.cell(r, 1).value) in ("일차", "날")), None)
     if not start or hdr is None:
         return None
     rows = []
     for r in range(hdr + 1, ws.max_row + 1):
-        d = ws.cell(r, 1).value
-        if not isinstance(d, (int, float)):
+        d = day_of_label(ws.cell(r, 1).value) if ws.cell(r, 1).value not in (None, "") else None   # 2026-12-20 '1주 월' 꼴
+        if d is None:
             break
         per = max(1, min(3, int(num(ws.cell(r, 3).value, 3))))
         cells = [s(ws.cell(r, 4 + i).value) for i in range(per)]
@@ -1154,16 +1226,16 @@ def parse_grip_rotation(wb):
         if h and h not in ("양손 먼저", "원암 먼저"):
             sys.exit(f"[중단] {GRIP_SHEET} H{r} '{h}' — '양손 먼저' · '원암 먼저' · 빈칸 중 하나여야 합니다.")
         arm = {"양손 먼저": 0, "원암 먼저": 1}.get(h)
-        rows.append([str(int(d)), s(ws.cell(r, 2).value), per, grips, s(ws.cell(r, 7).value), arm, cues])
+        rows.append([d, s(ws.cell(r, 2).value), per, grips, s(ws.cell(r, 7).value), arm, cues])
     # 회전별 순서 바꾸기(2026-11-04) — '회전별 순서 바꾸기' 머리글 아래 [일차, 회전, 종목 A, 종목 B]. 그 회전에만 두 자리를 맞바꾼다
     order = []
     oh = next((r for r in range(1, ws.max_row + 1) if s(ws.cell(r, 1).value) == "회전별 순서 바꾸기"), None)
     if oh is not None:
         for r in range(oh + 2, ws.max_row + 1):
-            d = ws.cell(r, 1).value
-            if not isinstance(d, (int, float)):
+            d = day_of_label(ws.cell(r, 1).value) if ws.cell(r, 1).value not in (None, "") else None
+            if d is None:
                 break
-            order.append([str(int(d)), int(num(ws.cell(r, 2).value)), s(ws.cell(r, 3).value), s(ws.cell(r, 4).value)])
+            order.append([d, int(num(ws.cell(r, 2).value)), s(ws.cell(r, 3).value), s(ws.cell(r, 4).value)])
     return {"start": start, "rows": rows, "order": order}
 
 
@@ -1590,7 +1662,8 @@ def build(xlsx_path, out_path):
             data["back"][d] = {"t": "휴식", "sub": "", "rest": True}
     data["back"] = {d: data["back"][d] for d in order}
     data["backOrder"] = order
-    data["wuPlan"] = WU_SESSION
+    data["wuPlan"] = WU_SESSION or wu_plan(order)
+    data["dayLab"] = {d: day_label(d) for d in order}   # 2026-12-20 화면 이름(1주 월 · 스트렝스 A · 3주 금)
     # 2026-12-19 v24 — 세션 안 램프는 엑셀 램프 줄에서(일차마다 하나 · 그 종목 직전). 상수 표가 있으면 그 일차는 상수
     data["wuIn"] = {d: data["back"][d].pop("wuIn") for d in order if data["back"][d].get("wuIn")}
     data["wuIn"].update(WU_INSESSION)
@@ -2171,6 +2244,11 @@ const D = /*__DATA__*/ null;
 const R = v => { const n=Math.round(v); return n%5===4 ? n+1 : n; };
 const fmt = v => (Math.round(v*1000)/1000).toString();
 const WEEKS = D.config.weeks;
+/* 2026-12-20 v24 — 날 이름(사용자 "21일차까지 이렇게 하지말고, 3주차에는 스트렝스이니깐, 그냥 스트렝스 a, b, c, d").
+   안쪽은 21일 틀(날짜 · 기록 · 그립 회전 · 디로드) 그대로 — 화면에만 이름. D.dayLab = 빌드 day_label */
+const DLAB = D.dayLab||{};
+const DLW = d => DLAB[d] || (d+"일차");                              /* 1주 월 · 스트렝스 A · 3주 금 */
+const DL = d => DLAB[d] ? DLAB[d].replace(/^\d+주 /,"") : d+"일";     /* 월 · 스트렝스 A — 탭 */
 /* 표가 6주차에서 시작한다 — '몇 번째 줄'과 '몇 주차'가 다르므로 첫 줄 번호를 따로 쥔다 */
 const WBASE = D.config.base||1, WLAST = WBASE+WEEKS-1;
 const LIFT = D.config.lifts;
@@ -2349,8 +2427,10 @@ try{ if(localStorage.getItem("wk-ovt-fix")!=="20261113"){ const k="back|3|해머
 function setWk(key,v){
   const e=exByKey(key); if(!e||!e.wk0) return;
   v=Math.max(5,Math.round(v));
-  if(v===e.wk0) delete OVT[key]; else OVT[key]={wk:v, base:e.wk0};
-  e.wk=v; saveOVT();
+  [key].concat(EX_LINK[key]||[]).forEach(k=>{ const x=exByKey(k); if(!x||!x.wk0) return;   /* 2026-12-20 같은 요일 날도 */
+    if(v===x.wk0) delete OVT[k]; else OVT[k]={wk:v, base:x.wk0};
+    x.wk=v; });
+  saveOVT();
 }
 /* ── 랙 · 스테이션 번호 — 2026-11-14 사용자 요청.
    케이블은 스테이션 번호, 바벨 · 스미스는 J훅 · 세이프티 높이. 엑셀에는 없는 폰 전용 메모라
@@ -2519,7 +2599,7 @@ const sCellTxt = x => !x||!Object.keys(x).length ? "·" : x.r ? `${x.w||"?"}×${
 function sHistHTML(day,name,date){
   const H=sHist(day,name,date,2), tag=(()=>{ const c=cycDayOf(date); return c?(tagsFor(day,c.round)[name]||""):""; })();
   if(!H.length) return `<div class="sl-prev dim">지난번 기록 없음${tag?` — ${esc(tag)} 차례는 이번이 처음`:""}</div>`;
-  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${+h.date.slice(5,7)}/${+h.date.slice(8)} · ${h.old?eraOf(h.date)+" ":""}${h.round===0?"시작 전날":(h.round||"?")+"사이클"+(h.dl?" 뒤 디로드":"")}${h.old||h.day!==String(day)?` · ${esc(h.day)}일차`:""})</span> ${
+  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${+h.date.slice(5,7)}/${+h.date.slice(8)} · ${h.old?eraOf(h.date)+" ":""}${h.round===0?"시작 전날":(h.round||"?")+"사이클"+(h.dl?" 뒤 디로드":"")}${h.old?` · ${esc(h.day)}일차`:h.day!==String(day)?` · ${esc(DLW(h.day))}`:""})</span> ${
     h.sets.map(sCellTxt).map(esc).join(" · ")}${h.e1?` · 1RM ${h.e1.toFixed(1)}`:""}</div>`;
   return line(H[0],"지난번","")+(H[1]?line(H[1],"지지난번"," dim"):"");
 }
@@ -2837,7 +2917,8 @@ function pctRamp(x,e){
   return x.rows.map(r=>({bar:r[0]==="bar", w:r[0]==="bar"?20:Math.max(20,R(base*r[0])), reps:r[1], rt:r[2]}));
 }
 function pctRampHTML(e,prefix,n){
-  const day=String(prefix).split("|")[1], P=mode==="back"&&D.wuPlan?D.wuPlan[day]:null; if(!P) return "";
+  const day=String(prefix).split("|")[1], P0=mode==="back"&&D.wuPlan?D.wuPlan[day]:null; if(!P0) return "";
+  const P=Array.isArray(P0)?P0:[].concat(...Object.values(P0));
   const x=P.find(y=>y.pctOf&&(y.pctOf==="#2"?e.n===2:y.pctOf===e.name)); if(!x) return "";
   const rows=pctRamp(x,e); if(!rows.length) return "";
   const kg=v=>`${fmt(v)}<span style="font-size:11px;color:var(--mute)"> kg</span>`;
@@ -2946,6 +3027,15 @@ for(const d in (D.back||{})){ const day=D.back[d]; if(!day||day.rest) continue;
     (EX_LINK[a]=EX_LINK[a]||[]).push(b); (EX_LINK[b]=EX_LINK[b]||[]).push(a);
     if(OV.ex[a]&&!OV.ex[b]){ OV.ex[b]={w:OV.ex[a].w, base:xb.w}; saveOV(); }
     else if(OV.ex[b]&&!OV.ex[a]){ OV.ex[a]={w:OV.ex[b].w, base:xa.w}; saveOV(); } }); }
+/* 2026-12-20 v24 — 같은 요일 시트를 쓰는 날(1주 월 · 2주 월 · 스트렝스 A …)은 같은 이름이면 폰 무게 · 수행 초를 같이 고친다.
+   한쪽에만 있으면 나머지로 복사(엑셀 값이 같을 때만) */
+if(D.dayLab) for(const d in (D.back||{})){ const day=D.back[d]; if(!day||day.rest) continue;
+  for(const t in D.back){ if(t===d||(t-1)%7!==(d-1)%7) continue;
+    (day.ex||[]).concat(day.groups?day.groups.reduce((a,g)=>a.concat(g[1]),[]):[]).forEach(e=>{
+      const a="back|"+d+"|"+e.name, b="back|"+t+"|"+e.name, xb=exByKey(b); if(!xb) return;
+      if((EX_LINK[a]=EX_LINK[a]||[]).indexOf(b)<0) EX_LINK[a].push(b);
+      if(OV.ex[a]&&!OV.ex[b]&&OV.ex[a].base===xb.w){ OV.ex[b]={w:OV.ex[a].w, base:xb.w}; saveOV(); }
+      if(OVT[a]&&!OVT[b]&&xb.wk0&&OVT[a].base===xb.wk0){ OVT[b]={wk:OVT[a].wk, base:xb.wk0}; xb.wk=OVT[a].wk; saveOVT(); } }); } }
 function setExW(key,v){
   const e=exByKey(key); if(!e) return;
   [key].concat(EX_LINK[key]||[]).forEach(k=>{ const x=exByKey(k); if(!x) return;
@@ -2965,6 +3055,12 @@ const notesHTML = ns => !ns||!ns.length ? "" :
   `<div class="notes">`+ns.map(([h,ls])=>`<h5>${esc(h)}</h5><ul>${ls.map(l=>`<li>${esc(l)}</li>`).join("")}</ul>`).join("")+`</div>`;
 
 const allEx = d => (d.ex||[]).concat(d.groups?d.groups.reduce((a,g)=>a.concat(g[1]),[]):[]);
+/* 2026-12-20 사용자 "타이머 1차랑 2차 남겨주고" — v24는 하루에 아침 2차 · 오후 1차 두 세션(8시간 넘게 떨어짐)이라
+   세션 타이머 · 웜업 타이머를 묶음마다 따로. 머리글이 '2차 —'면 2차, 나머지(1차 · 일요일)는 1차. 둘 다 있는 날만 나눈다 */
+const gKey = g => /^2차/.test(g) ? "2차" : "1차";
+const grpEx = (d,k) => d.groups ? d.groups.filter(([g])=>gKey(g)===k).reduce((a,g)=>a.concat(g[1]),[]) : allEx(d);
+const grpSplit = d => !!(d.groups && new Set(d.groups.filter(([g,l])=>l.some(e=>e.s!==0&&e.wk>0)).map(([g])=>gKey(g))).size>1);
+const grpOf = (d,name) => { if(!d.groups) return null; const g=d.groups.find(([,l])=>l.some(e=>e.name===name)); return g?gKey(g[0]):null; };
 
 function rampBar(all,S,total,done,week){
   const wait={};
@@ -2990,9 +3086,15 @@ function dayHTML(d,week){
      엑셀 행은 그대로라 세트수만 되돌리면 다시 흐름으로 돌아온다.
      램프 대기(설계는 있는데 이번 주 0)는 몇 주차 복귀인지가 정보라 그대로 남긴다. */
   const held = all.filter(e=>e.s===0), live = list => list.filter(e=>e.s!==0);
+  /* 2026-12-20 1차 · 2차 따로 — 묶음 머리글 바로 아래에 그 묶음의 웜업 · 세션 타이머 */
+  const SPL = mode==="back" && grpSplit(d), shown={};
+  const gBtns = k => { const tl=grpEx(d,k).filter(e=>e.s!==0&&S(e)>0&&e.wk>0), n=tl.reduce((a,e)=>a+S(e),0);
+    const ws=wuSteps(d,k), wsec=ws.reduce((a,x)=>a+x.t,0);
+    return (ws.length?`<button class="day-go wu-go" data-wtm="${k}">&#9654; ${k} 웜업 타이머 · ${wuItems(d,k).length}항목 · 약 ${Math.round(wsec/60)}분</button>`:"")
+      + (tl.length?`<button class="day-go" data-tm="" data-tg="${k}">&#9654; ${k} 세션 타이머 시작 · ${n}세트</button>`:""); };
   const body = d.groups
     ? d.groups.map(([g,list])=>live(list).length
-        ? `<div class="grouphead">${esc(g)}</div>`+live(list).map(one).join("") : "").join("")
+        ? `<div class="grouphead">${esc(g)}</div>`+(SPL&&!shown[gKey(g)]?(shown[gKey(g)]=1,gBtns(gKey(g))):"")+live(list).map(one).join("") : "").join("")
     : `<div class="grouphead">운동 구성</div>`+live(d.ex).map(one).join("");
   const holdBox = held.length ? `<details class="holdbox"><summary>보류 ${held.length}종목
     <i>· 세트 합계에서 빠짐</i></summary>${held.map(one).join("")}</details>` : "";
@@ -3008,10 +3110,10 @@ function dayHTML(d,week){
   /* 버튼에 적는 세트 수는 '오늘 할 세트'가 아니라 '타이머가 돌릴 세트'다.
      새 종목에 G·H열을 안 채우면 여기서 수가 어긋나 바로 눈에 띈다. */
   const tSets = timed.reduce((a,e)=>a+S(e),0);
-  const go = timed.length
+  const go = timed.length&&!SPL
     ? `<button class="day-go" data-tm="">&#9654; 세션 타이머 시작 · ${tSets}세트${
         tSets!==done?` <i>(시간 없는 ${done-tSets}세트 제외)</i>`:""}</button>` : "";
-  const wst=wuSteps(d), wsec=wst.reduce((a,x)=>a+x.t,0);
+  const wst=SPL?[]:wuSteps(d), wsec=wst.reduce((a,x)=>a+x.t,0);
   const wgo = wst.length ? `<button class="day-go wu-go" data-wtm="1">&#9654; 웜업 타이머 · ${wuItems(d).length}항목 · 약 ${Math.round(wsec/60)}분</button>` : "";
   const ld = mode==="back"&&D.back[tab] ? logDateFor(tab) : null;
   const sl = ld ? `<p class="sl-date">세트 기록 날짜 · <b>${+ld.slice(5,7)}/${+ld.slice(8)}(${DOWK(ld)})</b> — 다른 날이면 달력에서 그 칸을 누른다 ·
@@ -3020,7 +3122,9 @@ function dayHTML(d,week){
       <p class="footnote">구글 시트 웹 앱 주소(…/exec)를 한 번만 붙여 넣는다. 이 폰에만 저장되고, 붙여 넣는 순간 지금까지 기록 전부를 보낸다.</p>
       <div class="cal-days"><input id="sl-url" class="log-in wide" type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${escAttr(SYNC_URL)}">
         <button id="sl-url-save">저장</button>${SYNC_URL?`<button id="sl-url-del">끄기</button>`:""}</div></details>` : "";
-  return `<h2 class="daytitle">${esc(d.t)}</h2><p class="daysub">${esc(d.sub)}</p>${bar}${wgo}${go}${sl}
+  /* 2026-12-20 날 이름을 제목 앞에(1주 월 · 2주 월은 그립 차례가 다르다) — 제목이 이미 그 이름으로 시작하면(스트렝스 A) 안 붙임 */
+  const dn = mode==="back"&&DLAB[tab]&&D.back[tab]===d&&d.t.indexOf(DLAB[tab])!==0 ? `<span style="color:var(--mute)">${esc(DLW(tab))} · </span>` : "";
+  return `<h2 class="daytitle">${dn}${esc(d.t)}</h2><p class="daysub">${esc(d.sub)}</p>${bar}${wgo}${go}${sl}
     ${cards}${notesHTML(d.pre)}${body}
     <div class="total"><span>세트 합계</span><b class="num">${done!==d.total?`${done} <i style="font-style:normal;font-weight:600;color:var(--mute);font-size:13px">/ 설계 ${d.total}</i>`:d.total}</b></div>${holdBox}${notesHTML(d.notes)}`;
 }
@@ -3228,13 +3332,14 @@ const CPLAN={}; ((D.backPlan&&D.backPlan.rows)||[]).forEach(r=>{ CPLAN[r[0]]={c:
    ' — ' 뒤 설명을 떼고 (앞) · (뒤)는 글자로 남긴다 → '하체앞 A' · '가슴등 ①' · '팔 B'(첫날 빌드는 '1주 월'만 떠서 고침) */
 const cShort = d => (CPLAN[d]?CPLAN[d].c:"").replace(/^\d+주 [월화수목금토일] · /,"").split(" — ")[0]
   .replace(/\((앞|뒤)\)/g,"$1").replace(/\s*\([^)]*\)/g,"").split(" + ")[0].split("·")[0].trim();
+const calLab = d => DLAB[d] ? (/^스트렝스/.test(DLAB[d]) ? "스트렝스" : DLAB[d].split(" ")[0]) : d+"일차";   /* 달력 칸 — 1주 · 2주 · 스트렝스 */
 const CACC = d => { const h=D.back[d]; return h&&h.main&&LIFT[h.main]?LIFT[h.main].accent:""; };
 function cycFix(c){
-  return `<details class="cal-fix"${CANCHOR?"":" open"}><summary>${c?`일차가 밀렸다면 — 오늘을 다른 일차로 (지금 ${c.day}일차)`:"오늘은 몇 일차인가"}</summary>
+  return `<details class="cal-fix"${CANCHOR?"":" open"}><summary>${c?`날이 밀렸다면 — 오늘을 다른 날로 (지금 ${esc(DLW(c.day))})`:"오늘은 어느 날인가"}</summary>
     <div class="cal-days">${D.backOrder.map(d=>
-      `<button data-csetday="${d}"${c&&c.day===d?' class="on"':""}>${d}일차 ${esc(cShort(d)||"휴식")}</button>`).join("")}</div>
+      `<button data-csetday="${d}"${c&&c.day===d?' class="on"':""}>${esc(DLW(d))} ${esc(cShort(d)||"휴식")}</button>`).join("")}</div>
     ${D.cycAnchor&&CANCHOR!==D.cycAnchor.date?`<div class="cal-days"><button data-csetday="__xl">엑셀 기준으로 되돌리기</button></div>`:""}
-    <p class="footnote">쉬어서 일차가 밀리면 여기서 오늘 일차를 다시 누른다 — 이 폰에만 남는다.
+    <p class="footnote">쉬어서 날이 밀리면 여기서 오늘 날을 다시 누른다 — 이 폰에만 남는다.
       지금이 몇 번째 사이클인지는 그대로 두므로 중량은 되돌아가지 않고, 밀린 만큼 다음 칸이 늦게 온다.
       영구히 맞추려면 엑셀 시작중량_설정 '사이클 1일차 기준일'.</p></details>`;
 }
@@ -3246,14 +3351,14 @@ function backCalHTML(){
   const eff = cur ? Math.max(cur.cycle, xlCycle()) : xlCycle();
 
   const today = cd ? (()=>{ const P=CPLAN[cd.day]||{}, rest=!P.n;
-      return `<p><b style="color:${CACC(cd.day)||"var(--ink)"}">오늘 ${cd.day}일차 · ${esc(P.c||"휴식")}</b>${rest?"":` · ${P.n}세트 · ${P.m}분`}</p>
+      return `<p><b style="color:${CACC(cd.day)||"var(--ink)"}">오늘 ${esc(DLW(cd.day))} · ${esc(P.c||"휴식")}</b>${rest?"":` · ${P.n}세트 · ${P.m}분`}</p>
         ${cd.dl?`<p style="color:var(--mute)">디로드 주 — 세트 절반 · 데드 쉼 · 무게는 ${cd.round}사이클 그대로</p>`:""}
-        ${cd.round<1?`<p style="color:var(--mute)">3주 사이클 시작 전날 — ${+CANCHOR.slice(5,7)}/${+CANCHOR.slice(8)}(${DOWK(CANCHOR)})이 1사이클 1일차 ${esc(cShort("1"))}다</p>`:""}
-        ${rest?"":`<button class="day-go" data-bcal="${cd.day}">${cd.day}일차 운동 보기</button>`}`; })()
+        ${cd.round<1?`<p style="color:var(--mute)">3주 사이클 시작 전날 — ${+CANCHOR.slice(5,7)}/${+CANCHOR.slice(8)}(${DOWK(CANCHOR)})이 1사이클 ${esc(DLW("1"))} ${esc(cShort("1"))}다</p>`:""}
+        ${rest?"":`<button class="day-go" data-bcal="${cd.day}">${esc(DLW(cd.day))} 운동 보기</button>`}`; })()
     : CANCHOR&&dayGap(tKey,CANCHOR)<0
-    ? `<p><b>사이클 시작 전</b> — ${+CANCHOR.slice(5,7)}/${+CANCHOR.slice(8)}(${DOWK(CANCHOR)})이 1일차 ${esc(cShort("1"))}다.</p>
-       <button class="day-go" data-bcal="1">1일차 운동 미리 보기</button>`
-    : `<p><b>오늘이 몇 일차인지 아직 모른다</b> — 아래에서 한 번만 누르면 그 뒤로는 날짜로 센다.</p>`;
+    ? `<p><b>사이클 시작 전</b> — ${+CANCHOR.slice(5,7)}/${+CANCHOR.slice(8)}(${DOWK(CANCHOR)})이 ${esc(DLW("1"))} ${esc(cShort("1"))}다.</p>
+       <button class="day-go" data-bcal="1">${esc(DLW("1"))} 운동 미리 보기</button>`
+    : `<p><b>오늘이 어느 날인지 아직 모른다</b> — 아래에서 한 번만 누르면 그 뒤로는 날짜로 센다.</p>`;
 
   const md = t => `${+t.slice(5,7)}/${+t.slice(8)}`;
   let card="";
@@ -3280,21 +3385,21 @@ function backCalHTML(){
     const badge = w && c && c.day===D.backOrder[0] ? (w.deload?"디로드":`${w.wk}칸`) : "";
     cells.push(`<div class="cal-cell${c?"":" blank"}${key===tKey?" today":""}${rest?" rest":""}${d.getDay()===0?" sun":""}"
       ${c&&!rest?`data-bcal="${c.day}" data-bdate="${key}"`:""} style="${acc?`--acc:${acc}`:""}">
-      ${SETS[key]?`<span class="sl-dot"></span>`:""}<b>${dn}</b>${c?`<i style="color:${acc||(rest?"var(--mute)":"var(--ink)")}">${c.day}일차</i>
+      ${SETS[key]?`<span class="sl-dot"></span>`:""}<b>${dn}</b>${c?`<i style="color:${acc||(rest?"var(--mute)":"var(--ink)")}">${esc(calLab(c.day))}</i>
         <span>${esc(rest?"휴식":cShort(c.day))}</span>`:""}${badge?`<em>${badge}</em>`:""}</div>`);
   }
 
   return `<h2 class="daytitle">달력</h2>
-  <p class="daysub"><b>3주 사이클</b> — 1 · 2주 = v24 상하 6일(같은 주 두 번) · 3주 = 스트렝스 주(1주 월 = 1일차 · 12/21 = 8일차부터 v24 · 일요일 7 · 14 · 21일차는 자잘한 것)${CA&&CA.dlLen>0?` · 사이클 ${CA.dlEvery||CA.dlFirst}개마다 디로드 주 ${CA.dlLen}일`:""}. 오늘 할 일차는 날짜가 정한다(칸을 누르면 그 일차로) — 계획 없이 쉬면 엑셀 기준일을 뒤로.
-    <b>중량은 사이클마다 한 칸</b> 오른다 — 1일차 칸에 그 사이클의 칸 번호가 적힌다.</p>
+  <p class="daysub"><b>3주 사이클</b> — 1 · 2주 = v24 상하 6일(같은 주 두 번) · 3주 = 스트렝스 A ~ D(월 ~ 목) + 금 · 토 · 일 그대로(12/21 = 2주 월부터 v24)${CA&&CA.dlLen>0?` · 사이클 ${CA.dlEvery||CA.dlFirst}개마다 디로드 주 ${CA.dlLen}일`:""}. 오늘 할 일차는 날짜가 정한다(칸을 누르면 그 일차로) — 계획 없이 쉬면 엑셀 기준일을 뒤로.
+    <b>중량은 사이클마다 한 칸</b> 오른다 — 사이클 첫날(1주 월) 칸에 그 사이클의 칸 번호가 적힌다.</p>
   ${head}
   <div class="cal-bar"><button id="cal-prev">‹</button>
     <h3>${ym.y}년 ${ym.m+1}월</h3>
     <button id="cal-today">오늘</button><button id="cal-next">›</button></div>
   <div class="cal-grid">${[...DOW].map((w,i)=>`<div class="cal-dow${i===0?" sun":""}">${w}</div>`).join("")}
     ${cells.join("")}</div>
-  <div class="cal-key">${D.backOrder.map(d=>{ const acc=CPLAN[d]&&CPLAN[d].n?CACC(d):"";
-    return `<span><i style="background:${acc||"transparent"};${acc?"":"border:1px dashed var(--line)"}"></i>${d} ${esc(cShort(d)||"휴식")}${
+  <div class="cal-key">${D.backOrder.filter((d,i,a)=>!D.dayLab||a.findIndex(x=>DL(x)===DL(d))===i).map(d=>{ const acc=CPLAN[d]&&CPLAN[d].n?CACC(d):"";
+    return `<span><i style="background:${acc||"transparent"};${acc?"":"border:1px dashed var(--line)"}"></i>${esc(D.dayLab?DL(d):d)} ${esc(cShort(d)||"휴식")}${
       D.back[d]&&D.back[d].main&&LIFT[D.back[d].main]?` <b>${esc(LIFT[D.back[d].main].ko)}</b>`:""}</span>`; }).join("")}</div>`;
 }
 /* 복귀 주차 보정 — 디로드나 통째로 쉰 주를 뒤로 미룬다. 이 폰에만 남는다 */
@@ -3417,13 +3522,13 @@ function planHTML(){
 }
 function backPlanHTML(){
   const p=D.backPlan, c=cycDayOf(ymd(new Date()));
-  return `<h2 class="daytitle">${CLEN}일 사이클 계획</h2><p class="daysub">${esc(p.sub)}</p>
-  <table class="tbl"><thead><tr><th>일차</th><th style="text-align:left">구성</th><th>세트</th><th>분</th></tr></thead><tbody>
-  ${p.rows.map(r=>`<tr class="${r[2]?'':'rest'}" style="${c&&c.day===r[0]?'background:var(--raised)':''}"${r[2]?` data-bcal="${r[0]}"`:""}><td>${esc(r[0])}${c&&c.day===r[0]?' <span class="judge j-lo">오늘</span>':''}</td>
+  return `<h2 class="daytitle">${D.dayLab?"3주":CLEN+"일"} 사이클 계획</h2><p class="daysub">${esc(p.sub)}</p>
+  <table class="tbl"><thead><tr><th>날</th><th style="text-align:left">구성</th><th>세트</th><th>분</th></tr></thead><tbody>
+  ${p.rows.map(r=>`<tr class="${r[2]?'':'rest'}" style="${c&&c.day===r[0]?'background:var(--raised)':''}"${r[2]?` data-bcal="${r[0]}"`:""}><td>${esc(DLW(r[0]))}${c&&c.day===r[0]?' <span class="judge j-lo">오늘</span>':''}</td>
     <td class="wrap" style="font-weight:600;color:var(--ink)">${esc(r[1])}</td><td class="num">${r[2]||"—"}</td><td class="num">${r[3]||"—"}</td></tr>`).join("")}
   <tr><td style="font-weight:800">합계</td><td></td><td class="num" style="font-weight:800">${p.total}</td><td class="num" style="font-weight:800">${p.mins}</td></tr>
   </tbody></table>
-  <p class="footnote">주당 환산 ${Math.round(p.total*7/CLEN*10)/10}세트 · 분은 본운동(스트레칭 · 웜업 30분과 샤워 20분은 따로). 줄을 누르면 그 일차로 간다.</p>
+  <p class="footnote">주당 환산 ${Math.round(p.total*7/CLEN*10)/10}세트 · 분은 본운동(스트레칭 · 웜업 30분과 샤워 20분은 따로). 줄을 누르면 그 날로 간다.</p>
   ${gripTableHTML()}
   ${notesHTML(p.notes)}`;
 }
@@ -3435,8 +3540,8 @@ function gripTableHTML(){
     `${GR.start}사이클${startDay?`(${+startDay.slice(5,7)}/${+startDay.slice(8)})`:""}부터 시작 — 그 전에는 시트 이름의 그립 그대로`;
   const cur = r => k>=0 && (k%3)===r;
   return `<h3 class="sub-h">등 그립 회전</h3><p class="daysub">${now}. 종목 · 세트는 그대로, 그립만 사이클마다 돈다. 종목 카드 · 세션 타이머 · 다음 종목 음성에 자동으로 뜬다.</p>
-  <table class="tbl"><thead><tr><th>일차</th><th style="text-align:left">종목</th>${[0,1,2].map(i=>`<th style="${cur(i)?"color:var(--bp)":""}">회전 ${i+1}</th>`).join("")}</tr></thead><tbody>
-  ${GR.rows.map(([d,n,per,g,memo,arm,cues])=>`<tr><td>${esc(d)}</td><td class="wrap">${esc(n)}${arm!=null?`<br><b style="font-size:12px">원암 ↔ 양손 2사이클 교대 (${arm?"원암":"양손"} 먼저 · 원암은 언더 차례만)${
+  <table class="tbl"><thead><tr><th>날</th><th style="text-align:left">종목</th>${[0,1,2].map(i=>`<th style="${cur(i)?"color:var(--bp)":""}">회전 ${i+1}</th>`).join("")}</tr></thead><tbody>
+  ${GR.rows.map(([d,n,per,g,memo,arm,cues])=>`<tr><td>${esc(DLW(d))}</td><td class="wrap">${esc(n)}${arm!=null?`<br><b style="font-size:12px">원암 ↔ 양손 2사이클 교대 (${arm?"원암":"양손"} 먼저 · 원암은 언더 차례만)${
       k>=0?` · <span style="color:var(--bp)">이번: ${/^(오버|뉴트럴|패럴렐)/.test(g[k%per])?"양손":((k+arm)%2?"원암":"양손")}</span>`:""}</b>`:""}${memo?`<br><span style="color:var(--mute);font-size:12px">${esc(memo)}</span>`:""}</td>${per===3 ? [0,1,2].map(i=>
       `<td class="wrap" style="${cur(i)?"font-weight:800;color:var(--bp)":""}">${esc(g[i])}${cues&&cues[i]?`<br><span style="color:var(--sq);font-size:12px">▸ ${esc(cues[i])}</span>`:""}</td>`).join("")
     : `<td colspan="3" class="wrap">${per===1?esc(g[0])+" (고정)":`사이클마다 번갈아 — ${g.map(esc).join(" ↔ ")}`}${
@@ -3559,7 +3664,7 @@ function progressHTML(week){
       ${logCtl(k,c)}</div>`; };
       const days=D.backOrder.filter(d=>acc.some(k=>LIFT[k].day===d));
       return keys.map(row).join("") + days.map(d=>
-        `<div class="log-row" style="padding-top:14px"><div class="log-l"><b style="color:var(--mute)">보조 · ${d}일차</b></div></div>`+
+        `<div class="log-row" style="padding-top:14px"><div class="log-l"><b style="color:var(--mute)">보조 · ${esc(D.dayLab?DL(d)+(DL(d).length===1?"요일":""):DLW(d))}</b></div></div>`+
         acc.filter(k=>LIFT[k].day===d&&c>=(LIFT[k].from||WBASE)).map(row).join("")).join(""); })()}
     <div class="log-row"><div class="log-l"><b>다음날 피로</b><span>0 가뿐 · 3 뻐근하지만 훈련 가능 · 5 탈진. 다음 세션 아침에</span></div>
       <div class="seg fat">${[0,1,2,3,4,5].map(n=>`<button class="${fat===String(n)?'on':''}" data-logf="fat" data-logc="${c}" data-logv="${n}">${n}</button>`).join("")}</div></div>
@@ -3597,7 +3702,7 @@ function progressHTML(week){
     <button id="log-copy" class="plain">전체 기록 텍스트로 복사</button>
     <details class="log-text"><summary>복사가 안 되면 여기서 길게 눌러 복사</summary><pre>${esc(lines.join("\n"))}</pre></details></div>`:""}
   <div class="notes"><h5>주당 증량폭</h5><ul>${all.filter(k=>!LIFT[k].acc||LIFT[k].day).map(k=>
-    `<li>${esc(LIFT[k].ko)} ${fmt(LIFT[k].inc)}kg${LIFT[k].every>1?` · ${LIFT[k].every}주마다`:""}${LIFT[k].acc?` · ${LIFT[k].day}일차`:""}</li>`).join("")}</ul><p class="footnote">한쪽 원판이 2.5 · 1 · 0.5kg 하나씩이라 총 중량이 5로 나눈 나머지 4면 못 끼운다 — 그 칸은 자동으로 1kg 올라가므로 폭이 칸마다 조금씩 다르다.</p></div>
+    `<li>${esc(LIFT[k].ko)} ${fmt(LIFT[k].inc)}kg${LIFT[k].every>1?` · ${LIFT[k].every}주마다`:""}${LIFT[k].acc?` · ${esc(D.dayLab?DL(LIFT[k].day):DLW(LIFT[k].day))}`:""}</li>`).join("")}</ul><p class="footnote">한쪽 원판이 2.5 · 1 · 0.5kg 하나씩이라 총 중량이 5로 나눈 나머지 4면 못 끼운다 — 그 칸은 자동으로 1kg 올라가므로 폭이 칸마다 조금씩 다르다.</p></div>
   ${notesHTML(D.progressNotes)}`;
 }
 /* 사이클별 한 줄 — 엑셀 증량기록에 옮겨 적기 위한 텍스트. 기록이 있는 사이클만 */
@@ -3717,9 +3822,9 @@ const restLabel=e=>{const L=e.rl;
   return (L&&L.length>1)?mmss(L[0])+" → "+mmss(L[L.length-1]):mmss(e.rt);};
 let TM=null, tmInt=null, tmAC=null, tmWL=null, tmLeft=-1;
 
-function tmSteps(d,week,from,Sf){
+function tmSteps(d,week,from,Sf,G){
   const S=Sf||(e=>effSets(e,week));
-  const live=allEx(d).filter(e=>e.s!==0&&S(e)>0&&e.wk>0);
+  const live=(G?grpEx(d,G):allEx(d)).filter(e=>e.s!==0&&S(e)>0&&e.wk>0);   /* G = "1차" · "2차"(2026-12-20) */
   /* 슈퍼세트 — 같은 태그가 붙은 이웃 종목끼리 한 묶음이 되어 세트를 번갈아
      돈다 (A1 → A2 → 휴식 → A1 → A2 → …). 휴식(초)의 뜻은 그대로 "이 종목
      세트 뒤에 오는 쉼"이라, 묶음 앞쪽에는 전환 시간을, 마지막 종목에는
@@ -4267,16 +4372,20 @@ function tmLoop0(){
     document.getElementById("tm-time").textContent=mmss(left);
   }
 }
-function tmStart(d,from){
-  tmRun(tmSteps(d,week,from), d.t);
+function tmStart(d,from,G){
+  const sp=mode==="back"&&grpSplit(d);
+  if(sp&&!G&&from) G=grpOf(d,from);           /* 종목 타이머 = 그 종목 묶음 안에서만 */
+  tmRun(tmSteps(d,week,from,null,sp?G:null), d.t+(sp&&G?" · "+G:""));
 }
 /* ── 웜업 타이머 (2026-11-07) ─────────────────────────────────────
    세션 시작 전 웜업을 세션 타이머와 같은 엔진으로 따로 돌린다. 항목은 빌드의 WU_SESSION.
    램프 무게는 화면 카드와 같은 계산(메인 = ramp() · 핵 · 8일차 바벨 = 그 종목 무게 × 비율).
    끝의 휴식은 남긴다 — 마지막이 램프면 그게 본세트 전 휴식이다. */
 const dayKey = d => Object.keys(D.back||{}).find(k=>D.back[k]===d);
-function wuItems(d){
-  const P=mode==="back"&&D.wuPlan?D.wuPlan[dayKey(d)]:null; if(!P) return [];
+function wuItems(d,g){
+  let P=mode==="back"&&D.wuPlan?D.wuPlan[dayKey(d)]:null;
+  if(P&&!Array.isArray(P)) P=P[g&&g!=="1"?g:"1차"]||null;   /* 2026-12-20 v24 — {"2차": [...], "1차": [...]} */
+  if(!P) return [];
   const RR=[60,60,90,120], out=[], cyc=altRound();
   P.forEach(x=>{
     if(x.cf&&(cyc==null||cyc<x.cf)) return;          /* 2026-11-10 그 사이클부터 나오는 웜업 항목 */
@@ -4299,8 +4408,8 @@ function wuItems(d){
   });
   return out;
 }
-function wuSteps(d){
-  const it=wuItems(d), st=[], G=[];
+function wuSteps(d,g){
+  const it=wuItems(d,g), st=[], G=[];
   it.forEach(e=>{ const g=G[G.length-1]; if(g&&e.ssg&&g[0].ssg===e.ssg) g.push(e); else G.push([e]); });
   /* 슈퍼세트 묶음은 라운드마다 번갈아 — 세션 타이머와 같은 걸음 */
   G.forEach(g=>{ for(let k=1;k<=g[0].s;k++) g.forEach(e=>{
@@ -4427,9 +4536,9 @@ function bindEdits(){
   /* data-tm="" = 세션 처음부터 · data-tm="종목명" = 그 종목부터 */
   document.querySelectorAll("[data-tm]").forEach(el=>{ el.onclick=()=>{
     const d=(mode==="home"?D.home:D.back)[tab];
-    if(d&&!d.rest) tmStart(d,el.dataset.tm||null); }; });
+    if(d&&!d.rest) tmStart(d,el.dataset.tm||null,el.dataset.tg||null); }; });
   document.querySelectorAll("[data-wtm]").forEach(el=>{ el.onclick=()=>{
-    const d=D.back[tab]; if(mode==="back"&&d&&!d.rest) tmRun(wuSteps(d),"웜업 · "+d.t); }; });
+    const d=D.back[tab], g=el.dataset.wtm; if(mode==="back"&&d&&!d.rest) tmRun(wuSteps(d,g),"웜업 · "+(g&&g!=="1"?g+" · ":"")+d.t); }; });
   document.querySelectorAll("[data-prep-tm]").forEach(el=>{ el.onclick=()=>{
     const t=prepToday(), k=el.dataset.prepTm, x=k==="today"?t.d:t[k];
     if(x&&x.ex.length) tmStart(x,null); }; });
@@ -4470,8 +4579,17 @@ const tabsFor = m => (m==="home"
   ? D.homeOrder.filter(d=>!(D.home[d]&&D.home[d].rest)).map(d=>[d,d]).concat([["cal","달력"],["plan","주간"],["prog","증량"],["check","검산"]])
   /* 2026-12-13 사용자 — 21일이라 일차 탭이 길어서 시간 · 배송 · 달력 같은 탭을 맨 앞으로 */
   : [["time","시간"]].concat(D.prep?[["prep","배송"]]:[],[["bcal","달력"],["bplan","사이클"],["prog","증량"],["check","검산"]],
-      D.backOrder.filter(d=>!(D.back[d]&&D.back[d].rest)).map(d=>[d,d+"일"])));
+      (D.dayLab?dayTabs():D.backOrder.filter(d=>!(D.back[d]&&D.back[d].rest)).map(d=>[d,d+"일"]))));
 
+/* 2026-12-20 — 탭 = 월 ~ 일 · 스트렝스 A ~ D. 같은 이름 날이 사이클에 여럿(1주 월 · 2주 월)이라 오늘부터 처음 오는 그 날로 간다.
+   보고 있는 날이 그 이름이면 그 날 그대로(달력에서 지난 날을 눌러 들어와도 탭이 켜져 보인다) */
+function dayTabs(){
+  const t=ymd(new Date()), first={}, names=[];
+  for(let i=0;i<63;i++){ const c=cycDayOf(dayAdd(t,i)); if(c&&c.day&&!(DL(c.day) in first)) first[DL(c.day)]=String(c.day); }
+  D.backOrder.forEach(d=>{ const n=DL(d); if(names.indexOf(n)<0) names.push(n); });
+  return names.map(n=>[(D.back[tab]&&DL(tab)===n)?tab:(first[n]||D.backOrder.find(x=>DL(x)===n)), n])
+    .filter(([d])=>D.back[d]&&!D.back[d].rest);
+}
 function reAlt(){
   if(applyAlt()) altEach((e,d)=>{ e.wk0=e.wk; const o=OVT["back|"+d+"|"+e.name]; if(o&&o.base===e.wk0) e.wk=o.wk; });
   applyOrd();
@@ -4514,7 +4632,9 @@ function ttCycle(r){
     const st=tmSteps(day,week,null,S), per=new Map();
     st.forEach(x=>{ const k=x.e; if(!per.has(k)) per.set(k,{name:exName(k),n:k.n,sets:k.s!=null?S(k):null,secs:0,arm:(gripOf(k)||{}).arm||""}); per.get(k).secs+=x.t; });
     const ex=[...per.values()], secs=st.reduce((a,x)=>a+x.t,0)+Math.max(0,ex.length-1)*TT.sw;
-    return {d,date,t:day.t,sets:allEx(day).reduce((a,e)=>a+(e.s>0?S(e):0),0),secs,ex}; });
+    /* 2026-12-20 1차 · 2차 따로(사용자 "타이머 1차랑 2차") — 세션 타이머와 같은 계산 */
+    const gs=grpSplit(day)?["2차","1차"].map(g=>[g,tmSteps(day,week,null,S,g).reduce((a,x)=>a+x.t,0)]):null;
+    return {d,date,t:day.t,sets:allEx(day).reduce((a,e)=>a+(e.s>0?S(e):0),0),secs,ex,gs}; });
   VIEW_R=null; reAlt();
   return {r,start,dl,days};
 }
@@ -4526,11 +4646,11 @@ function timeHTML(){
   const wm = x => Math.round(x.secs/60);
   let sumW=0;
   const rows=C.days.map(x=>{
-    if(x.rest) return `<tr class="rest"><td>${x.d}</td><td class="wrap">${md(x.date)} · 휴식</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>`;
+    if(x.rest) return `<tr class="rest"><td>${esc(DLW(x.d))}</td><td class="wrap">${md(x.date)} · 휴식</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>`;
     const w=wm(x), xl=CPLAN[x.d]?+CPLAN[x.d].m||0:0, dm=w-xl, today=r===cur&&c&&c.day===x.d;
     sumW+=w;
-    return `<tr style="${today?'background:var(--raised)':''}"><td>${x.d}${today?'<br><span class="judge j-lo">오늘</span>':''}</td>
-      <td class="wrap"><details><summary style="font-weight:700;color:var(--ink)">${md(x.date)} · ${esc(x.t)} <span style="font-weight:500;color:var(--mute)">· ${x.sets}세트</span></summary>
+    return `<tr style="${today?'background:var(--raised)':''}"><td>${esc(DLW(x.d))}${today?'<br><span class="judge j-lo">오늘</span>':''}</td>
+      <td class="wrap"><details><summary style="font-weight:700;color:var(--ink)">${md(x.date)} · ${esc(x.t)} <span style="font-weight:500;color:var(--mute)">· ${x.sets}세트${x.gs?" · "+x.gs.map(([g,t])=>g+" "+Math.round(t/60)+"분").join(" · "):""}</span></summary>
       <div style="font-size:12.5px;line-height:1.7;margin-top:4px">${x.ex.map(e=>`${e.n!=null?e.n+". ":"· "}${esc(e.name)}${e.arm==="원암"?' <b style="color:var(--bp)">원암</b>':''} · ${e.sets!=null?e.sets+"세트 · ":""}<b>${Math.round(e.secs/60*10)/10}분</b>`).join("<br>")}
       ${TT.sw?`<br><span style="color:var(--mute)">종목 사이 전환 ${TT.sw}초 × ${Math.max(0,x.ex.length-1)}</span>`:""}
       ${xl&&Math.abs(dm)>1?`<br><span style="color:var(--mute)">엑셀 계획 운동 ${xl}분보다 ${dm>0?dm+"분 길다":(-dm)+"분 짧다"}</span>`:""}</div></details></td>
@@ -4539,7 +4659,7 @@ function timeHTML(){
   const td=r===cur&&c?C.days.find(x=>x.d===c.day&&!x.rest):null;
   let endLine="";
   if(td){ const w=wm(td), now=new Date(), end=new Date(now.getTime()+(w+fix)*60000);
-    endLine=`<div class="rampbar"><b>오늘 ${td.d}일차 · 총 ${hm(w+fix)}</b><span>운동 ${hm(w)} · 웜업 + 샤워 ${hm(fix)} (스트레칭 · 웜업 ${TT.wu|0}분 + 샤워 ${TT.sh|0}분)<br>지금 시작하면 ${end.getHours()}시 ${String(end.getMinutes()).padStart(2,"0")}분에 끝</span></div>`; }
+    endLine=`<div class="rampbar"><b>오늘 ${esc(DLW(td.d))} · 총 ${hm(w+fix)}</b><span>운동 ${hm(w)} · 웜업 + 샤워 ${hm(fix)} (스트레칭 · 웜업 ${TT.wu|0}분 + 샤워 ${TT.sh|0}분)<br>지금 시작하면 ${end.getHours()}시 ${String(end.getMinutes()).padStart(2,"0")}분에 끝</span></div>`; }
   const inp=(k,l,u)=>`<label style="display:inline-flex;align-items:center;gap:4px;margin:0 10px 6px 0;font-size:13px">${l}<input data-tt="${k}" type="number" inputmode="numeric" min="0" value="${TT[k]|0}" style="width:56px;padding:4px 6px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)">${u}</label>`;
   return `<h2 class="daytitle">시간표</h2>
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px">
@@ -4548,7 +4668,7 @@ function timeHTML(){
     <button class="tm-go" data-ttr="${r%1?Math.floor(r)+1:(dlAfterC(r)?r+0.5:r+1)}" style="min-width:44px">▶</button></div>
   ${r!==cur?`<p style="text-align:center;margin:0 0 10px"><button class="tm-go" data-ttr="${cur}">이번 사이클로</button></p>`:""}
   ${endLine}
-  <table class="tbl"><thead><tr><th>일차</th><th style="text-align:left">날짜 · 구성 (눌러서 종목별)</th><th>운동</th><th>웜업<br>+ 샤워</th><th>총</th></tr></thead><tbody>
+  <table class="tbl"><thead><tr><th>날</th><th style="text-align:left">날짜 · 구성 (눌러서 종목별)</th><th>운동</th><th>웜업<br>+ 샤워</th><th>총</th></tr></thead><tbody>
   ${rows.join("")}
   <tr><td style="font-weight:800">합계</td><td class="wrap" style="color:var(--mute)">${live.length}일 · ${live.reduce((a,x)=>a+x.sets,0)}세트</td><td class="num" style="font-weight:800">${hm(sumW)}</td><td class="num" style="font-weight:800">${hm(fix*live.length)}</td><td class="num" style="font-weight:800">${hm(sumW+fix*live.length)}</td></tr>
   </tbody></table>

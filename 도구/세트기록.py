@@ -21,6 +21,8 @@ csv는 그대로(실제로 한 날 · 일차 · 이름 그대로).
 2026-12-19 v24(사용자 "세트기록도 v24에 맞춰서 다시 편성해줘"): 보기 표 시트를 v24 요일(월~일)로 — 1 · 8 · 15일차가 월요일
 (스트렝스 주 3회 줄도 그 요일 시트에). 같은 이름 · 같은 꼬리표 묶음은 그대로라 v23 · v22 기록도 이어진다 — 사이클 칸 'v23·1' · 'v22·4'.
 지금 v24에 없는 종목은 'v24에 없는 종목' 시트. show --day는 일차 번호(1~21)나 요일 글자(월)로.
+2026-12-20 사용자("3주차에는 스트렝스이니깐, 그냥 스트렝스 a, b, c, d"): 3주 월 ~ 목은 '스트렝스 A' ~ 'D' 시트로 따로(앱 탭과 같다 ·
+이름은 앱 D.dayLab). 시트 = 월요일 ~ 일요일 · 스트렝스 A ~ D · show --day 스트렝스A(또는 A) · time도 그 이름으로.
 """
 import argparse
 import csv
@@ -147,7 +149,7 @@ def write_view():
     # 2026-11-13 사용자 요청: 일차마다 시트 하나(1 · 2 · 3 · 4 · 5 · 7 · 8 — 휴식일 6 · 9 빼고) · 종목은 앱 카드 순서 · 그래프는 한 시트에 모아 둔다
     # 2026-12-19 v24 — 요일 시트 월~일(그 요일 일차들에 있는 종목의 이름 + 꼬리표 기록 전부 · 옛 판 기록 포함)
     for day in train_days(bl):
-        sheet_day(wb.create_sheet(day if day == GONE else f"{day}요일"), day, day_blocks(bl, day))
+        sheet_day(wb.create_sheet(day if day == GONE else _lab_txt(day)), day, day_blocks(bl, day))
     charts(wb, card_order(bl))
     wb.views[0].tabRatio = 976   # 시트 탭 칸 넓게 · 가로 스크롤 막대 작게(사용자 2026-12-12 — 항상 고정)
     try:
@@ -201,14 +203,45 @@ def _era(d):
     return "v22" if d < (_app_data().get("v23Start") or V23) else "v23"
 
 
+ORDER = list(WDS) + [f"스트렝스 {x}" for x in "ABCD"]
+
+
+def _lab_long(day):
+    """앱 일차(1~21) → 날 이름 '1주 월' · '스트렝스 A' · '3주 금'(앱 D.dayLab · 없으면 요일로 셈)"""
+    lab = (_app_data().get("dayLab") or {}).get(str(day))
+    if lab:
+        return lab
+    i = int(day)
+    w, b = (i - 1) // 7 + 1, (i - 1) % 7
+    return f"스트렝스 {'ABCD'[b]}" if w == 3 and b < 4 else f"{w}주 {WDS[b]}"
+
+
 def _wd(day):
-    """앱 일차(1~21) → v24 요일 글자. 21일 = 같은 요일이 1 · 8 · 15일차"""
-    return WDS[(int(day) - 1) % 7] if str(day).isdigit() else str(day)
+    """앱 일차(1~21) → 시트 이름 키 — 요일 글자(1 · 2주 · 3주 금 ~ 일) 또는 '스트렝스 A'(3주 월 ~ 목 · 2026-12-20)"""
+    return re.sub(r"^\d+주 ", "", _lab_long(day)) if str(day).isdigit() else str(day)
 
 
 def _wd_days(wd):
-    """요일 글자 → 그 요일 앱 일차들(1 · 8 · 15)"""
+    """시트 이름 키 → 그 날 앱 일차들(월 = 1 · 8 · 스트렝스 A = 15)"""
     return [d for d in _app_ex() if _wd(d) == wd]
+
+
+def _lab_txt(k):
+    """시트 이름 키 → 글로 쓰는 이름(월 → 월요일 · 스트렝스 A 그대로)"""
+    return f"{k}요일" if k in WDS else k
+
+
+def _day_arg(v):
+    """--day 값 → 시트 이름 키: 1~21 · 월 · 월요일 · 스트렝스A · 스트렝스 A · A"""
+    t = str(v).replace(" ", "").replace("요일", "")
+    if t.isdigit():
+        return _wd(t)
+    m = re.fullmatch(r"(?:스트렝스)?([A-Da-d])", t)
+    return f"스트렝스 {m.group(1).upper()}" if m else t
+
+
+def _ord(k):
+    return ORDER.index(k) if k in ORDER else 99
 
 
 def _tagkey(t):
@@ -292,12 +325,12 @@ def block_days(b):
                 if _wd(d) not in out:
                     out.append(_wd(d))
                 break
-    return sorted(out, key=lambda w: WDS.index(w) if w in WDS else 9)
+    return sorted(out, key=_ord)
 
 
 def train_days(bl):
     """시트로 만들 요일 — 앱에서 종목이 있는 요일(월~일) + 지금 v24에 없는 종목이 있으면 GONE"""
-    days = sorted({d for d, n in _app_days().items() if n}, key=lambda w: WDS.index(w) if w in WDS else 9)
+    days = sorted({d for d, n in _app_days().items() if n}, key=_ord)
     if any(not b["days"] for b in bl):
         days.append(GONE)
     return days
@@ -307,7 +340,7 @@ def day_blocks(bl, day):
     """그 일차 시트에 놓을 묶음 — 앱 카드 순서. 같은 종목의 그립 · 방식 묶음은 나란히(최근 기록 먼저 놓인 순서)"""
     if day == GONE:
         return sorted([b for b in bl if not b["days"]], key=lambda b: b["base"])
-    day = _wd(day)
+    day = _day_arg(day)
     names = _app_days().get(day, [])
     hit = [b for b in bl if str(day) in b["days"]]
     return [b for _, b in sorted(enumerate(hit), key=lambda ib: (names.index(ib[1]["base"]) if ib[1]["base"] in names else len(names), ib[0]))]
@@ -329,13 +362,14 @@ def sheet_day(ws, day, bl):
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
     if not bl:
-        ws["A1"] = f"{day}요일 — 아직 기록 없음(다음 {day}요일 운동부터 채워진다)"
+        ws["A1"] = f"{_lab_txt(day)} — 아직 기록 없음(다음 {_lab_txt(day)} 운동부터 채워진다)"
         ws["A1"].font = Font(bold=True, size=11)
         ws.column_dimensions["A"].width = 60
         return
     N = max([b["n"] for b in bl] + [1])
-    dd = " · ".join(_wd_days(day))
-    ws["A1"] = (f"{day}요일({dd}일차) 세트 기록" if day != GONE else "지금 v24에 없는 종목 — 옛 판(v22 · v23) 기록") + \
+    dd = " · ".join(f"3주 {WDS[(int(x) - 1) % 7]}" if _lab_long(x).startswith("스트렝스") else _lab_long(x)
+                    for x in _wd_days(day))
+    ws["A1"] = (f"{_lab_txt(day)}({dd}) 세트 기록" if day != GONE else "지금 v24에 없는 종목 — 옛 판(v22 · v23) 기록") + \
         " — 앱 카드 순서 — 세션을 열 때마다 자동으로 새로 쓴다(직접 고치지 말 것) · 일차와 상관없이 같은 이름 · 같은 그립 · 같은 방식(FST-7)끼리 비교 · 사이클 'v23·1' · 'v22·4' = 옛 판 기록 · 진전 기준 = 추정 1RM"
     ws["A1"].font = Font(bold=True, size=11)
     head = ["날짜", "사이클"] + [f"{k}세트" for k in range(1, N + 1)] + \
@@ -352,7 +386,7 @@ def sheet_day(ws, day, bl):
     for b in bl:
         grip = f"   ‹{b['grip']}› — 같은 그립 · 방식끼리 비교" if b["grip"] else ""
         other = [d for d in b["days"] if d != str(day)]
-        also = f"   (같은 표가 {' · '.join(other)}요일에도)" if other else ""
+        also = f"   (같은 표가 {' · '.join(_lab_txt(x) for x in other)}에도)" if other else ""
         ws.cell(r, 1, f"{b['base']}{grip}{also}").font = Font(bold=True, size=12)
         for c in range(1, ncol + 1):
             ws.cell(r, c).fill = T_FILL
@@ -591,7 +625,7 @@ def blocks(rows):
              "n": max(max(x["sets"]) for x in out), "sess": out, "summary": summary}
         b["days"] = block_days(b)
         b["day"] = b["days"][0] if b["days"] else GONE
-        b["dlabel"] = f"{' · '.join(b['days'])}요일" if b["days"] else GONE
+        b["dlabel"] = " · ".join(_lab_txt(x) for x in b["days"]) if b["days"] else GONE
         yield b
 
 
@@ -624,8 +658,8 @@ def sessions(rows):
 
 
 def _sess_line(x):
-    wd = f"({_wd(x['day'])})" if str(x["day"]).isdigit() else ""
-    head = f"{x['d']} · {x['day']}일차{wd} · {x['cyc'] or '-'}사이클 · {x['n']}세트"
+    nm = _lab_long(x["day"]) if str(x["day"]).isdigit() else f"{x['day']}일차"   # v24 = 날 이름 · 옛 판 = 'v23 2일차'
+    head = f"{x['d']} · {nm} · {x['cyc'] or '-'}사이클 · {x['n']}세트"
     if not x["nt"]:
         return head + " — 시각 없음(2026-11-16 이전 기록)"
     miss = f" · 시각 없는 세트 {x['n'] - x['nt']}" if x["n"] > x["nt"] else ""
@@ -633,7 +667,7 @@ def _sess_line(x):
 
 
 def cmd_time(a):
-    want = set(_wd_days(a.day)) if a.day and a.day in WDS else {a.day} if a.day else set()
+    want = set(_wd_days(_day_arg(a.day))) if a.day else set()
     ss = [x for x in sessions(load()) if not a.day or str(x["day"]) in want
           or (not str(x["day"]).isdigit() and str(x["day"]).split()[-1] == a.day)]
     timed = [x for x in ss if x["nt"]]
@@ -645,15 +679,15 @@ def cmd_time(a):
         return
     by = OrderedDict()
     for x in timed:      # 2026-12-19 v24 — v24 기록은 요일로 묶는다(1 · 8 · 15일차 = 월) · 옛 판은 'v23 2'처럼 일차 그대로
-        by.setdefault(f"{_wd(x['day'])}요일" if str(x["day"]).isdigit() else f"{x['day']}일차", []).append(x["span"])
-    key = lambda kv: ((0, WDS.index(kv[0][0])) if kv[0][0] in WDS
+        by.setdefault(_wd(x["day"]) if str(x["day"]).isdigit() else f"{x['day']}일차", []).append(x["span"])
+    key = lambda kv: ((0, _ord(kv[0])) if kv[0] in ORDER
                       else (1 if kv[0].startswith("v23") else 2, int(re.sub(r"\D", "", kv[0].split()[-1]) or 99)))
     print("\n평균 (첫 세트 ~ 마지막 세트): " + " · ".join(
-        f"{d} {sum(v) / len(v):.0f}분({len(v)}회)" for d, v in sorted(by.items(), key=key)))
+        f"{_lab_txt(d) if d in ORDER else d} {sum(v) / len(v):.0f}분({len(v)}회)" for d, v in sorted(by.items(), key=key)))
 
 
 def cmd_show(a):
-    """--day N(일차 1~21) 또는 --day 월 = 그 요일에 있는 종목의 기록 전부(일차와 상관없이 이름 + 꼬리표 · 옛 판 포함)"""
+    """--day N(일차 1~21) · --day 월 · --day 스트렝스A = 그 날에 있는 종목의 기록 전부(일차와 상관없이 이름 + 꼬리표 · 옛 판 포함)"""
     allrows = load()
     rows = [r for r in allrows if not a.ex or a.ex in r["종목"]]
     bl = list(blocks(rows))
@@ -663,7 +697,7 @@ def cmd_show(a):
         return
     if a.day and not a.ex:
         st = _start()
-        days = set(_wd_days(_wd(a.day)))
+        days = set(_wd_days(_day_arg(a.day)))
         timed = [x for x in sessions([r for r in allrows if r["일차"] in days and r["날짜"] >= st]) if x["nt"]]
         if timed:
             print("실제 운동 시간 (첫 세트 ~ 마지막 세트)")

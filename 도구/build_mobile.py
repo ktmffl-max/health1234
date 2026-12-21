@@ -51,8 +51,11 @@ DAY_SHEET = re.compile(r"^(?:D(\d+)|([월화수목금토일]))_")
 # 중량 · 주차는 그대로 날짜(토요일 넘김)로 세고, 오늘 몇 일차인지만 사이클 기준일에서 센다.
 # 시트 이름이 '사이클_<일차>_<내용>'이면 전부 잡는다 — 시트가 없는 일차는 휴식이다.
 # 2026-11-27 사용자 — 6 · 10일차도 선택 세션 시트가 생겼다(겨울 동안 · 하기 싫은 날은 쉰다 · 사이클_6_이두 · 사이클_10_삼각).
-CYCLE_SHEET = re.compile(r"^사이클_(\d+|[월화수목금토일]|스트렝스[A-D])_")
-STR_SL = "ABCD"   # 2026-12-20 사용자 — 3주(스트렝스 주) 월 ~ 목 = 스트렝스 A ~ D
+# 2026-12-21 사용자(초안처럼 깔끔하게 · "스트렝스주는 스트렝스 월 이렇게") — 탭 이름에서 '사이클_'을 뗐다:
+# '월_상체A_벤치' ~ '일_자잘한것' · '스트렝스_월_벤치' ~ '스트렝스_목_데드'. 옛 '사이클_월_…' · '사이클_스트렝스A_…' · '사이클_8_…'도 읽는다
+CYCLE_SHEET = re.compile(r"^(?:사이클_(\d+)|(?:사이클_)?([월화수목금토일]|스트렝스_?[월화수목]|스트렝스[A-D]))_")
+STR_SL = "ABCD"   # 2026-12-20 옛 이름(스트렝스 A ~ D) — 읽기만
+STR_WD = "월화수목"   # 2026-12-21 사용자 — 3주(스트렝스 주) 월 ~ 목 = 스트렝스 월 ~ 목
 # 2026-12-14 v23 — 14일 루틴(2주 · 1주 월 = 1일차 · 일요일 7 · 14일차는 집). 사용자 2026-12-13 "응 이제 빌더 하자"
 CYCLE_LEN = 21   # 2026-12-13 3주 사이클(1 · 2주 = 14일 루틴 · 3주 = 스트렝스 주) · 14일 루틴: 14 · 옛 v22: 10(2026-11-14 9일차 팔 날 신설 · 8세션 + 선택 2)
 # 14일 루틴 시작일 — 이 날 전 기록(v22 9 · 10일 사이클)은 일차 번호가 다르다. 지난번 비교는 이름 + 꼬리표로만 잇는다
@@ -66,31 +69,32 @@ V23_START = "2026-12-13"    # v23(14일 · 21일) 첫 기록일 — 그 전은 v
 
 def cycle_days(wb):
     """일차 시트 → [(안쪽 번호, 시트)] 1 ~ 21. 2026-12-20 v24(사용자 "21일차까지 이렇게 하지말고 … 스트렝스 a, b, c, d"):
-    요일 시트 '사이클_월_…'는 1 · 2주 그 요일(+ 3주 금 · 토 · 일) · '사이클_스트렝스A_…'는 3주 월(B 화 · C 수 · D 목).
+    요일 시트 '월_…'는 1 · 2주 그 요일(+ 3주 금 · 토 · 일) · '스트렝스_월_…'는 3주 월(화 · 수 · 목도 같은 꼴 · 2026-12-21).
     앱 안쪽은 21일 틀(날짜 · 기록 · 그립 회전 · 디로드) 그대로 — 화면엔 요일 · 스트렝스 이름(D.dayLab). 옛 '사이클_8_…'도 읽는다"""
     found = {}
     for name in wb.sheetnames:
         m = CYCLE_SHEET.match(name)
         if not m:
             continue
-        k = m.group(1)
+        k = m.group(1) or m.group(2)
         if k.isdigit():
             found[k] = name
         elif k in WEEKDAYS:
             b = WEEKDAYS.index(k) + 1
             for w in range(3):
-                if w < 2 or b > len(STR_SL):
+                if w < 2 or b > len(STR_WD):
                     found.setdefault(str(b + 7 * w), name)
         else:
-            found[str(15 + STR_SL.index(k[-1]))] = name
+            x = k[-1]
+            found[str(15 + (STR_WD.index(x) if x in STR_WD else STR_SL.index(x)))] = name
     return sorted(found.items(), key=lambda p: int(p[0]))
 
 
 def day_label(i):
-    """안쪽 번호 → 날 이름 '1주 월' · '2주 화' · '스트렝스 A' · '3주 금'(v24_정식_만들기 day_lab과 짝)"""
+    """안쪽 번호 → 날 이름 '1주 월' · '2주 화' · '스트렝스 월' · '3주 금'(2026-12-21 스트렝스 A ~ D → 월 ~ 목)"""
     i = int(i)
     w, b = (i - 1) // 7 + 1, (i - 1) % 7
-    return f"스트렝스 {STR_SL[b]}" if w == 3 and b < len(STR_SL) else f"{w}주 {WEEKDAYS[b]}"
+    return f"스트렝스 {STR_WD[b]}" if w == 3 and b < len(STR_WD) else f"{w}주 {WEEKDAYS[b]}"
 
 
 def day_of_label(v):
@@ -101,14 +105,15 @@ def day_of_label(v):
     m = re.fullmatch(r"(\d)주([월화수목금토일])", t)
     if m:
         return str((int(m.group(1)) - 1) * 7 + WEEKDAYS.index(m.group(2)) + 1)
-    m = re.fullmatch(r"스트렝스([A-D])", t)
+    m = re.fullmatch(r"스트렝스([월화수목A-D])", t)      # 스트렝스 월(2026-12-21) · 옛 스트렝스 A
     if m:
-        return str(15 + STR_SL.index(m.group(1)))
+        x = m.group(1)
+        return str(15 + (STR_WD.index(x) if x in STR_WD else STR_SL.index(x)))
     return str(int(t)) if t.isdigit() else None
 
 
 def is_back(ws):
-    return ws.title.startswith(("복귀", "사이클_", "분할_"))
+    return ws.title.startswith(("복귀", "사이클_", "분할_")) or bool(CYCLE_SHEET.match(ws.title))
 
 
 # 2026-11-01 — 앱 왼쪽 버튼(옛 재택 D1~D9)을 주 6일 분할(분할_<요일>_ 시트 · 일요일 휴식)로 바꿨다.
@@ -349,7 +354,7 @@ _MCP = {"ss": [{"w": "16", "n": "머신 체스트 프레스 (가볍게)", "mg": 
 # 2026-12-14 14일 일차로 — 일차 시트 웜업 칸(14일_정식_만들기.py가 v22 같은 성격의 날에서 옮겨 적음)과 같은 순서
 # 2026-12-19 v24 — 운동 전 웜업은 사용자가 따로 한다("운동전 웜업은 내가 따로 할테니")고 해서 비웠다가
 # 2026-12-20 사용자 "이거 웜업 타이머는 어디로 갔어??? 그리고 타이머 1차랑 2차 남겨주고" → 되살림 · 1차 · 2차 따로.
-# 엑셀엔 없다(그 말은 엑셀 얘기였다) — 이 표가 원본. 요일마다 {"2차": [...], "1차": [...]} · 스트렝스 A~D는 그 요일 것.
+# 엑셀엔 없다(그 말은 엑셀 얘기였다) — 이 표가 원본. 요일마다 {"2차": [...], "1차": [...]} · 스트렝스 월~목은 그 요일 것.
 # 내용은 v23 같은 성격의 날 그대로(램프 · 핵 빈 썰매는 이제 세션 안 — 엑셀 '웜업 램프' 줄이라 뺐다):
 #   월 1차 = v23 벤치 날 · 수 1차 = 프레스 날 · 금 1차 = 가슴등 ①(인클라인 바벨) · 화 = 스쿼트 날 · 목 = 데드 날 · 토 = 핵 날 ·
 #   일 · 어깨 2차 = 삼각 날(외회전). 팔 2차(화 · 목 · 토 아침)는 v23 팔 날처럼 따로 목록 없음 — 종목 앞 예열.
@@ -1065,7 +1070,7 @@ def parse_cycle_plan(wb):
     옛 v22(10일): 5행부터 일차 | 구성 | 세트 | 분. 해설 = 표 위 A열 '·' 줄(v23) · 아래 첫 '[' 블록(v22)."""
     ws = wb["사이클_계획"]
     hdr = next((r for r in range(1, 20) if s(ws.cell(r, 1).value) in ("일차", "날")), None)
-    named = bool(hdr) and s(ws.cell(hdr, 1).value) == "날"     # 2026-12-20 v24 — 첫 칸이 '1주 월' · '스트렝스 A' 꼴
+    named = bool(hdr) and s(ws.cell(hdr, 1).value) == "날"     # 2026-12-20 v24 — 첫 칸이 '1주 월' · '스트렝스 월' 꼴
     cols = {s(ws.cell(hdr, c).value): c for c in range(1, ws.max_column + 1)} if hdr else {}
     c_wd, c_body = cols.get("주 · 요일"), cols.get("세션") or cols.get("구성") or 2
     c_sets = cols.get("세트") or 3
@@ -1078,7 +1083,7 @@ def parse_cycle_plan(wb):
             break
         d = day_of_label(v) if named else (str(int(v)) if isinstance(v, (int, float)) else s(v))
         if d is None:
-            sys.exit(f"[중단] 사이클_계획 {r}행 '{s(v)}' — 날 이름은 '1주 월' · '스트렝스 A' · '3주 금' 꼴이어야 합니다.")
+            sys.exit(f"[중단] 사이클_계획 {r}행 '{s(v)}' — 날 이름은 '1주 월' · '스트렝스 월' · '3주 금' 꼴이어야 합니다.")
         sets = int(num(ws.cell(r, c_sets).value))
         body = s(ws.cell(r, c_body).value)
         if not named and c_wd and s(ws.cell(r, c_wd).value):
@@ -1102,8 +1107,9 @@ def parse_cycle_check(wb):
     """부위별 표 → [부위, 사이클당, 주당, MAV, 태그, 판정, 구성].
     2026-12-14 v23: 사이클_부위별(근육군 | 14일 세트 | 주당 | 14일 중 하는 날 | v22 주당 | 차이) — MAV 판정 없음.
     옛 v22: 사이클_계획 '부위' 머리글 표."""
-    if "사이클_부위별" in wb.sheetnames:
-        ws = wb["사이클_부위별"]
+    pb = next((n for n in ("부위별_세트", "사이클_부위별") if n in wb.sheetnames), None)   # 2026-12-21 탭 이름 정리 — 부위별_세트
+    if pb:
+        ws = wb[pb]
         hdr = next((r for r in range(1, 15) if s(ws.cell(r, 1).value) == "근육군"), None)
         hc = {s(ws.cell(hdr, c).value): c for c in range(1, ws.max_column + 1)} if hdr else {}
         find = lambda *keys: next((c for h, c in hc.items() if any(k in h for k in keys)), None)
@@ -1619,7 +1625,7 @@ def build(xlsx_path, out_path):
         sys.exit("주 6일 분할 시트를 찾을 수 없습니다 — '분할_월_하체A' 처럼 '분할_<요일>_<내용>'이어야 합니다.")
     cyc = cycle_days(wb)
     if not cyc:
-        sys.exit("사이클 시트를 찾을 수 없습니다 — '사이클_1_하체A' 처럼 '사이클_<일차>_<내용>'이어야 합니다.")
+        sys.exit("요일 시트를 찾을 수 없습니다 — '월_상체A_벤치' · '스트렝스_월_벤치'(또는 옛 '사이클_<일차>_<내용>') 꼴이어야 합니다.")
     wbf = openpyxl.load_workbook(xlsx_path)          # 수식 판 — 증량표 연결 확인용
 
     data = {
@@ -1663,7 +1669,7 @@ def build(xlsx_path, out_path):
     data["back"] = {d: data["back"][d] for d in order}
     data["backOrder"] = order
     data["wuPlan"] = WU_SESSION or wu_plan(order)
-    data["dayLab"] = {d: day_label(d) for d in order}   # 2026-12-20 화면 이름(1주 월 · 스트렝스 A · 3주 금)
+    data["dayLab"] = {d: day_label(d) for d in order}   # 2026-12-20 화면 이름(1주 월 · 스트렝스 월 · 3주 금 — 2026-12-21 A ~ D → 월 ~ 목)
     # 2026-12-19 v24 — 세션 안 램프는 엑셀 램프 줄에서(일차마다 하나 · 그 종목 직전). 상수 표가 있으면 그 일차는 상수
     data["wuIn"] = {d: data["back"][d].pop("wuIn") for d in order if data["back"][d].get("wuIn")}
     data["wuIn"].update(WU_INSESSION)
@@ -2247,8 +2253,8 @@ const WEEKS = D.config.weeks;
 /* 2026-12-20 v24 — 날 이름(사용자 "21일차까지 이렇게 하지말고, 3주차에는 스트렝스이니깐, 그냥 스트렝스 a, b, c, d").
    안쪽은 21일 틀(날짜 · 기록 · 그립 회전 · 디로드) 그대로 — 화면에만 이름. D.dayLab = 빌드 day_label */
 const DLAB = D.dayLab||{};
-const DLW = d => DLAB[d] || (d+"일차");                              /* 1주 월 · 스트렝스 A · 3주 금 */
-const DL = d => DLAB[d] ? DLAB[d].replace(/^\d+주 /,"") : d+"일";     /* 월 · 스트렝스 A — 탭 */
+const DLW = d => DLAB[d] || (d+"일차");                              /* 1주 월 · 스트렝스 월 · 3주 금 */
+const DL = d => DLAB[d] ? DLAB[d].replace(/^\d+주 /,"") : d+"일";     /* 월 · 스트렝스 월 — 탭 */
 /* 표가 6주차에서 시작한다 — '몇 번째 줄'과 '몇 주차'가 다르므로 첫 줄 번호를 따로 쥔다 */
 const WBASE = D.config.base||1, WLAST = WBASE+WEEKS-1;
 const LIFT = D.config.lifts;
@@ -3027,7 +3033,7 @@ for(const d in (D.back||{})){ const day=D.back[d]; if(!day||day.rest) continue;
     (EX_LINK[a]=EX_LINK[a]||[]).push(b); (EX_LINK[b]=EX_LINK[b]||[]).push(a);
     if(OV.ex[a]&&!OV.ex[b]){ OV.ex[b]={w:OV.ex[a].w, base:xb.w}; saveOV(); }
     else if(OV.ex[b]&&!OV.ex[a]){ OV.ex[a]={w:OV.ex[b].w, base:xa.w}; saveOV(); } }); }
-/* 2026-12-20 v24 — 같은 요일 시트를 쓰는 날(1주 월 · 2주 월 · 스트렝스 A …)은 같은 이름이면 폰 무게 · 수행 초를 같이 고친다.
+/* 2026-12-20 v24 — 같은 요일 시트를 쓰는 날(1주 월 · 2주 월 · 스트렝스 월 …)은 같은 이름이면 폰 무게 · 수행 초를 같이 고친다.
    한쪽에만 있으면 나머지로 복사(엑셀 값이 같을 때만) */
 if(D.dayLab) for(const d in (D.back||{})){ const day=D.back[d]; if(!day||day.rest) continue;
   for(const t in D.back){ if(t===d||(t-1)%7!==(d-1)%7) continue;
@@ -3122,7 +3128,7 @@ function dayHTML(d,week){
       <p class="footnote">구글 시트 웹 앱 주소(…/exec)를 한 번만 붙여 넣는다. 이 폰에만 저장되고, 붙여 넣는 순간 지금까지 기록 전부를 보낸다.</p>
       <div class="cal-days"><input id="sl-url" class="log-in wide" type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${escAttr(SYNC_URL)}">
         <button id="sl-url-save">저장</button>${SYNC_URL?`<button id="sl-url-del">끄기</button>`:""}</div></details>` : "";
-  /* 2026-12-20 날 이름을 제목 앞에(1주 월 · 2주 월은 그립 차례가 다르다) — 제목이 이미 그 이름으로 시작하면(스트렝스 A) 안 붙임 */
+  /* 2026-12-20 날 이름을 제목 앞에(1주 월 · 2주 월은 그립 차례가 다르다) — 제목이 이미 그 이름으로 시작하면(스트렝스 월) 안 붙임 */
   const dn = mode==="back"&&DLAB[tab]&&D.back[tab]===d&&d.t.indexOf(DLAB[tab])!==0 ? `<span style="color:var(--mute)">${esc(DLW(tab))} · </span>` : "";
   return `<h2 class="daytitle">${dn}${esc(d.t)}</h2><p class="daysub">${esc(d.sub)}</p>${bar}${wgo}${go}${sl}
     ${cards}${notesHTML(d.pre)}${body}
@@ -3390,7 +3396,7 @@ function backCalHTML(){
   }
 
   return `<h2 class="daytitle">달력</h2>
-  <p class="daysub"><b>3주 사이클</b> — 1 · 2주 = v24 상하 6일(같은 주 두 번) · 3주 = 스트렝스 A ~ D(월 ~ 목) + 금 · 토 · 일 그대로(12/21 = 2주 월부터 v24)${CA&&CA.dlLen>0?` · 사이클 ${CA.dlEvery||CA.dlFirst}개마다 디로드 주 ${CA.dlLen}일`:""}. 오늘 할 일차는 날짜가 정한다(칸을 누르면 그 일차로) — 계획 없이 쉬면 엑셀 기준일을 뒤로.
+  <p class="daysub"><b>3주 사이클</b> — 1 · 2주 = v24 상하 6일(같은 주 두 번) · 3주 = 스트렝스 월 ~ 목 + 금 · 토 · 일 그대로(12/21 = 2주 월부터 v24)${CA&&CA.dlLen>0?` · 사이클 ${CA.dlEvery||CA.dlFirst}개마다 디로드 주 ${CA.dlLen}일`:""}. 오늘 할 일차는 날짜가 정한다(칸을 누르면 그 일차로) — 계획 없이 쉬면 엑셀 기준일을 뒤로.
     <b>중량은 사이클마다 한 칸</b> 오른다 — 사이클 첫날(1주 월) 칸에 그 사이클의 칸 번호가 적힌다.</p>
   ${head}
   <div class="cal-bar"><button id="cal-prev">‹</button>
@@ -4581,7 +4587,7 @@ const tabsFor = m => (m==="home"
   : [["time","시간"]].concat(D.prep?[["prep","배송"]]:[],[["bcal","달력"],["bplan","사이클"],["prog","증량"],["check","검산"]],
       (D.dayLab?dayTabs():D.backOrder.filter(d=>!(D.back[d]&&D.back[d].rest)).map(d=>[d,d+"일"]))));
 
-/* 2026-12-20 — 탭 = 월 ~ 일 · 스트렝스 A ~ D. 같은 이름 날이 사이클에 여럿(1주 월 · 2주 월)이라 오늘부터 처음 오는 그 날로 간다.
+/* 2026-12-20 — 탭 = 월 ~ 일 · 스트렝스 월 ~ 목(2026-12-21 A ~ D에서). 같은 이름 날이 사이클에 여럿(1주 월 · 2주 월)이라 오늘부터 처음 오는 그 날로 간다.
    보고 있는 날이 그 이름이면 그 날 그대로(달력에서 지난 날을 눌러 들어와도 탭이 켜져 보인다) */
 function dayTabs(){
   const t=ymd(new Date()), first={}, names=[];

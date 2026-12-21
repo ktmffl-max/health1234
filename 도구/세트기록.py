@@ -23,6 +23,7 @@ csv는 그대로(실제로 한 날 · 일차 · 이름 그대로).
 지금 v24에 없는 종목은 'v24에 없는 종목' 시트. show --day는 일차 번호(1~21)나 요일 글자(월)로.
 2026-12-20 사용자("3주차에는 스트렝스이니깐, 그냥 스트렝스 a, b, c, d"): 3주 월 ~ 목은 '스트렝스 A' ~ 'D' 시트로 따로(앱 탭과 같다 ·
 이름은 앱 D.dayLab). 시트 = 월요일 ~ 일요일 · 스트렝스 A ~ D · show --day 스트렝스A(또는 A) · time도 그 이름으로.
+2026-12-21 사용자("스트렝스주는 스트렝스 월 이렇게"): 스트렝스 A ~ D → 스트렝스 월 ~ 목 · show --day 스트렝스월(옛 A ~ D도 받음).
 """
 import argparse
 import csv
@@ -203,41 +204,44 @@ def _era(d):
     return "v22" if d < (_app_data().get("v23Start") or V23) else "v23"
 
 
-ORDER = list(WDS) + [f"스트렝스 {x}" for x in "ABCD"]
+ORDER = list(WDS) + [f"스트렝스 {x}" for x in "월화수목"]   # 2026-12-21 A ~ D → 월 ~ 목
 
 
 def _lab_long(day):
-    """앱 일차(1~21) → 날 이름 '1주 월' · '스트렝스 A' · '3주 금'(앱 D.dayLab · 없으면 요일로 셈)"""
+    """앱 일차(1~21) → 날 이름 '1주 월' · '스트렝스 월' · '3주 금'(앱 D.dayLab · 없으면 요일로 셈)"""
     lab = (_app_data().get("dayLab") or {}).get(str(day))
     if lab:
         return lab
     i = int(day)
     w, b = (i - 1) // 7 + 1, (i - 1) % 7
-    return f"스트렝스 {'ABCD'[b]}" if w == 3 and b < 4 else f"{w}주 {WDS[b]}"
+    return f"스트렝스 {WDS[b]}" if w == 3 and b < 4 else f"{w}주 {WDS[b]}"
 
 
 def _wd(day):
-    """앱 일차(1~21) → 시트 이름 키 — 요일 글자(1 · 2주 · 3주 금 ~ 일) 또는 '스트렝스 A'(3주 월 ~ 목 · 2026-12-20)"""
+    """앱 일차(1~21) → 시트 이름 키 — 요일 글자(1 · 2주 · 3주 금 ~ 일) 또는 '스트렝스 월'(3주 월 ~ 목 · 2026-12-21)"""
     return re.sub(r"^\d+주 ", "", _lab_long(day)) if str(day).isdigit() else str(day)
 
 
 def _wd_days(wd):
-    """시트 이름 키 → 그 날 앱 일차들(월 = 1 · 8 · 스트렝스 A = 15)"""
+    """시트 이름 키 → 그 날 앱 일차들(월 = 1 · 8 · 스트렝스 월 = 15)"""
     return [d for d in _app_ex() if _wd(d) == wd]
 
 
 def _lab_txt(k):
-    """시트 이름 키 → 글로 쓰는 이름(월 → 월요일 · 스트렝스 A 그대로)"""
+    """시트 이름 키 → 글로 쓰는 이름(월 → 월요일 · 스트렝스 월 그대로)"""
     return f"{k}요일" if k in WDS else k
 
 
 def _day_arg(v):
-    """--day 값 → 시트 이름 키: 1~21 · 월 · 월요일 · 스트렝스A · 스트렝스 A · A"""
-    t = str(v).replace(" ", "").replace("요일", "")
+    """--day 값 → 시트 이름 키: 1~21 · 월 · 월요일 · 스트렝스월 · 스트렝스 월 · 옛 스트렝스A · A(= 스트렝스 월)"""
+    t = str(v).replace(" ", "").replace("_", "").replace("요일", "")
     if t.isdigit():
         return _wd(t)
+    m = re.fullmatch(r"스트렝스([월화수목])", t)
+    if m:
+        return f"스트렝스 {m.group(1)}"
     m = re.fullmatch(r"(?:스트렝스)?([A-Da-d])", t)
-    return f"스트렝스 {m.group(1).upper()}" if m else t
+    return f"스트렝스 {'월화수목'['ABCD'.index(m.group(1).upper())]}" if m else t
 
 
 def _ord(k):
@@ -687,7 +691,7 @@ def cmd_time(a):
 
 
 def cmd_show(a):
-    """--day N(일차 1~21) · --day 월 · --day 스트렝스A = 그 날에 있는 종목의 기록 전부(일차와 상관없이 이름 + 꼬리표 · 옛 판 포함)"""
+    """--day N(일차 1~21) · --day 월 · --day 스트렝스월 = 그 날에 있는 종목의 기록 전부(일차와 상관없이 이름 + 꼬리표 · 옛 판 포함)"""
     allrows = load()
     rows = [r for r in allrows if not a.ex or a.ex in r["종목"]]
     bl = list(blocks(rows))

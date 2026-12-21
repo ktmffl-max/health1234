@@ -56,6 +56,7 @@ DAY_SHEET = re.compile(r"^(?:D(\d+)|([월화수목금토일]))_")
 CYCLE_SHEET = re.compile(r"^(?:사이클_(\d+)|(?:사이클_)?([월화수목금토일]|스트렝스_?[월화수목]|스트렝스[A-D]))_")
 STR_SL = "ABCD"   # 2026-12-20 옛 이름(스트렝스 A ~ D) — 읽기만
 STR_WD = "월화수목"   # 2026-12-21 사용자 — 3주(스트렝스 주) 월 ~ 목 = 스트렝스 월 ~ 목
+STR_ROW = "스트렝스 주"   # 2026-12-21 B안 — 요일 시트 메인 바로 아래 줄의 A열(스트렝스 탭 4장을 합침)
 # 2026-12-14 v23 — 14일 루틴(2주 · 1주 월 = 1일차 · 일요일 7 · 14일차는 집). 사용자 2026-12-13 "응 이제 빌더 하자"
 CYCLE_LEN = 21   # 2026-12-13 3주 사이클(1 · 2주 = 14일 루틴 · 3주 = 스트렝스 주) · 14일 루틴: 14 · 옛 v22: 10(2026-11-14 9일차 팔 날 신설 · 8세션 + 선택 2)
 # 14일 루틴 시작일 — 이 날 전 기록(v22 9 · 10일 사이클)은 일차 번호가 다르다. 지난번 비교는 이름 + 꼬리표로만 잇는다
@@ -81,13 +82,26 @@ def cycle_days(wb):
             found[k] = name
         elif k in WEEKDAYS:
             b = WEEKDAYS.index(k) + 1
+            # 2026-12-21 사용자 B안("B로 가고") — 3주 월 ~ 목(스트렝스 주)도 요일 시트(메인 바로 아래 '스트렝스 주' 줄).
+            # 옛 스트렝스 시트가 있으면 그쪽이 이긴다(아래 = 대입 · 여기 setdefault)
             for w in range(3):
-                if w < 2 or b > len(STR_WD):
-                    found.setdefault(str(b + 7 * w), name)
+                found.setdefault(str(b + 7 * w), name)
         else:
             x = k[-1]
             found[str(15 + (STR_WD.index(x) if x in STR_WD else STR_SL.index(x)))] = name
     return sorted(found.items(), key=lambda p: int(p[0]))
+
+
+def is_str_day(i):
+    """안쪽 번호가 스트렝스 월 ~ 목(15 ~ 18)인가"""
+    return 15 <= int(i) < 15 + len(STR_WD)
+
+
+def is_wd_sheet(name):
+    """요일 시트('월_상체A_벤치' · 옛 '사이클_월_…')인가 — 스트렝스 시트 · 옛 일차 시트는 아니다"""
+    m = CYCLE_SHEET.match(name)
+    g = (m.group(2) or "") if m else ""
+    return len(g) == 1 and g in WEEKDAYS
 
 
 def day_label(i):
@@ -657,9 +671,11 @@ def wu_row(ws, wsf, r, C):
             "wk": int(num(g("수행(초)"))), "rt": int(num(g("휴식(초)")))}
 
 
-def parse_day(ws, wsf=None):
+def parse_day(ws, wsf=None, strength=False):
     """요일 시트 하나를 파싱해 dict로. 재택 · 복귀 양쪽 레이아웃 모두 처리.
-    wsf = 같은 시트의 수식 판(있으면 D열 증량표 연결로 보조 추적을 고른다)."""
+    wsf = 같은 시트의 수식 판(있으면 D열 증량표 연결로 보조 추적을 고른다).
+    strength = 스트렝스 주의 그 요일(2026-12-21 B안) — A열 '스트렝스 주' 줄이 같은 리프트 메인 줄 자리를 대신하고
+    그 리프트 백오프는 뺀다(데드 3 × 3). 평소 날엔 '스트렝스 주' 줄을 건너뛴다."""
     day = {"t": "", "sub": "", "ex": [], "groups": None, "total": 0,
            "main": None, "mains": [], "notes": [], "pre": []}
 
@@ -723,6 +739,17 @@ def parse_day(ws, wsf=None):
         cols[s(ws.cell(hdr, c).value)] = c
     C = lambda name: cols.get(name)
 
+    # 2026-12-21 사용자 B안("B로 가고, 달력에는 표시해놔줘") — 스트렝스 탭 없이 요일 시트 메인 바로 아래 A열 '스트렝스 주' 줄.
+    # {본래 이름: 행} — '벤치프레스 (3회)' → '벤치프레스'. 스트렝스 날엔 그 리프트 '메인:' 카드도 뺀다(옛 스트렝스 시트와 같게)
+    str_rows = {}
+    for rr in range(hdr + 1, ws.max_row + 1):
+        if s(ws.cell(rr, 1).value) == STR_ROW:
+            str_rows[re.sub(r"\s*\(3회\)$", "", s(ws.cell(rr, C("종목")).value))] = rr
+    if strength and str_rows:
+        day["mains"] = [m for m in day["mains"] if m[1] not in str_rows]
+        day["main"] = day["mains"][0][0] if day["mains"] else None
+        main_of = {label: key for key, label in day["mains"]}
+
     groups, current, flat, pend = [], None, [], []
     r = hdr + 1
     while r <= ws.max_row:
@@ -743,35 +770,45 @@ def parse_day(ws, wsf=None):
             r += 1
             continue
         if b:
+            src, base = r, b
+            if a == STR_ROW:                         # 2026-12-21 B안 — 평소 날엔 없는 줄 · 스트렝스 날엔 메인 줄 자리에서 읽었다
+                r += 1
+                continue
+            if strength and b in str_rows:           # 스트렝스 날 — 메인 줄 자리에 '스트렝스 주' 줄(번호 a는 메인 그대로)
+                src = str_rows[b]
+                b, d = s(ws.cell(src, C("종목")).value), s(ws.cell(src, C("중량(Kg)")).value)
+            elif strength and "백오프" in b and any(k in b for k in str_rows):   # 데드 백오프 → 3 × 3에 합침
+                r += 1
+                continue
             item = {
                 "n":   int(num(a)) if a else 0,
                 "name": b,
-                "mg":  s(ws.cell(r, C("근육군")).value),
+                "mg":  s(ws.cell(src, C("근육군")).value),
                 "w":   d or "—",
-                "s":   int(num(ws.cell(r, C("세트")).value)),
-                "r":   s(ws.cell(r, C("횟수")).value),
+                "s":   int(num(ws.cell(src, C("세트")).value)),
+                "r":   s(ws.cell(src, C("횟수")).value),
                 # 인터벌 타이머용. 이 열이 없는 워크북(복귀 시트)은 0 = 타이머 없음
-                "wk":  int(num(ws.cell(r, C("수행(초)")).value)) if C("수행(초)") else 0,
-                "rt":  int(num(ws.cell(r, C("휴식(초)")).value)) if C("휴식(초)") else 0,
+                "wk":  int(num(ws.cell(src, C("수행(초)")).value)) if C("수행(초)") else 0,
+                "rt":  int(num(ws.cell(src, C("휴식(초)")).value)) if C("휴식(초)") else 0,
                 # 세트별 휴식 램프. 열이 없거나 비면 None → rt 하나를 전 세트에
-                "rl":  rest_ramp(ws.cell(r, C("세트별 휴식(초)")).value) if C("세트별 휴식(초)") else None,
+                "rl":  rest_ramp(ws.cell(src, C("세트별 휴식(초)")).value) if C("세트별 휴식(초)") else None,
                 # 슈퍼세트 태그. 같은 태그가 붙은 이웃 종목끼리 세트를 번갈아 돈다
-                "ss":  s(ws.cell(r, C("슈퍼세트")).value) if C("슈퍼세트") else "",
-                "memo": s(ws.cell(r, C("메모")).value) if C("메모") else "",
-                "alt": s(ws.cell(r, C("대체 종목")).value) if C("대체 종목") else "",
-                "ind": s(ws.cell(r, C("간접 자극")).value) if C("간접 자극") else "",
+                "ss":  s(ws.cell(src, C("슈퍼세트")).value) if C("슈퍼세트") else "",
+                "memo": s(ws.cell(src, C("메모")).value) if C("메모") else "",
+                "alt": s(ws.cell(src, C("대체 종목")).value) if C("대체 종목") else "",
+                "ind": s(ws.cell(src, C("간접 자극")).value) if C("간접 자극") else "",
                 # 이 종목이 몇 주차부터 나오는지. 열이 없는 워크북은 전부 1 = 램프 없음
-                "rw": int(num(ws.cell(r, C("복귀 주차")).value, 1)) if C("복귀 주차") else 1,
+                "rw": int(num(ws.cell(src, C("복귀 주차")).value, 1)) if C("복귀 주차") else 1,
                 # 마지막 세트에 붙는 드롭 세트 시간(초). 열이 없거나 비면 0 = 드롭 없음.
                 # 세트 수(E열)는 그대로다 — 드롭은 같은 세트의 연장이지 새 세트가 아니다
-                "drop": int(num(ws.cell(r, C("드롭(초)")).value)) if C("드롭(초)") else 0,
+                "drop": int(num(ws.cell(src, C("드롭(초)")).value)) if C("드롭(초)") else 0,
             }
             # 메인 리프트 중량은 주차에 따라 바뀌므로 상단 카드로 넘긴다.
             # 복귀 시트는 이름이 '메인:' 줄과 같고, 재택 시트는 1번 '… (본세트)' 행이다.
             lift = main_of.get(item["name"])
             # 재택 시트에도 같은 이름이 있다(45kg · 8~10) — 추적은 복귀판에서만
             if wsf is not None:
-                m = ACC_REF.match(s(wsf.cell(r, C("중량(Kg)")).value))
+                m = ACC_REF.match(s(wsf.cell(src, C("중량(Kg)")).value))
                 trk = ACC_BY_ROW.get(int(m.group(1))) if m else None
             else:
                 trk = TRACK_KEYS.get(item["name"]) if ws.title.startswith("복귀") else None
@@ -787,10 +824,13 @@ def parse_day(ws, wsf=None):
                 item["mic"] = MICRO[item["name"]]
             if is_back(ws) and item["name"] in KNEE:      # 2026-12-19 v24 — 이름으로
                 item["kn"] = KNEE[item["name"]]
-            for w in [w for w in pend if w["of"] == item["name"]]:
+            for w in [w for w in pend if w["of"] in (item["name"], base)]:
                 pend.remove(w)
                 if w["kind"] == "ramp":
-                    day["wuIn"] = {"before": item["name"], "items": w["items"]}
+                    its = w["items"]
+                    if base != item["name"]:   # 스트렝스 날 — 램프 이름도 '벤치프레스 (3회) 램프'(옛 스트렝스 시트와 같게)
+                        its = [dict(x, n=x["n"].replace(f"{base} 램프", f"{item['name']} 램프", 1)) for x in its]
+                    day["wuIn"] = {"before": item["name"], "items": its}
                 else:
                     item["wu"], item["wut"] = True, w["t"]
                     if w["s"] > 1:
@@ -819,7 +859,7 @@ def parse_day(ws, wsf=None):
             # 2026-12-13 3주차 스트렝스 주 — D열 '=MAX(20,MROUND(시작중량_설정!$E$7*1.02,1))' = 메인 리프트 그 칸 무게 × 비율.
             # 백오프와 같은 길(pct)로 매단다 — 앱이 주차로 무게를 낸다(엑셀 캐시값은 C4가 늦으면 지난 칸)
             if wsf is not None and not item.get("lift"):
-                m2 = ALT_REF.match(s(wsf.cell(r, C("중량(Kg)")).value))
+                m2 = ALT_REF.match(s(wsf.cell(src, C("중량(Kg)")).value))
                 k2 = {mm["start_row"]: kk for kk, mm in LIFT_META.items() if not mm.get("acc")}.get(int(m2.group(1))) \
                     if m2 and m2.group(2) else None
                 if k2:
@@ -865,6 +905,8 @@ def parse_day(ws, wsf=None):
             seen.add(e["mg"]); mgs.append(e["mg"])
     day["sub"] = f"{sub} · {day['total']}세트" if sub else \
                  f"{' · '.join(mgs[:4])} · {day['total']}세트"
+    if strength and str_rows:      # 2026-12-21 B안 — 같은 요일 탭 안이라 머리에 적는다
+        day["sub"] = "스트렝스 주 — 메인만 무거운 3회 · 나머지 그대로 · " + day["sub"]
     return day
 
 
@@ -1625,13 +1667,15 @@ def build(xlsx_path, out_path):
         sys.exit("주 6일 분할 시트를 찾을 수 없습니다 — '분할_월_하체A' 처럼 '분할_<요일>_<내용>'이어야 합니다.")
     cyc = cycle_days(wb)
     if not cyc:
-        sys.exit("요일 시트를 찾을 수 없습니다 — '월_상체A_벤치' · '스트렝스_월_벤치'(또는 옛 '사이클_<일차>_<내용>') 꼴이어야 합니다.")
+        sys.exit("요일 시트를 찾을 수 없습니다 — '월_상체A_벤치' 꼴(스트렝스 주는 월 ~ 목 시트 메인 바로 아래 '스트렝스 주' 줄 · 옛 '스트렝스_월_벤치' · '사이클_<일차>_<내용>'도 읽음)이어야 합니다.")
     wbf = openpyxl.load_workbook(xlsx_path)          # 수식 판 — 증량표 연결 확인용
 
     data = {
         "config": parse_config(wb),
         "home":   {label: parse_day(wb[sheet], wbf[sheet]) for label, sheet in home},
-        "back":   {label: parse_day(wb[sheet], wbf[sheet]) for label, sheet in cyc},
+        # 2026-12-21 B안 — 스트렝스 월 ~ 목(15 ~ 18)이 요일 시트면 그 시트 '스트렝스 주' 줄로(옛 스트렝스 시트면 그대로)
+        "back":   {label: parse_day(wb[sheet], wbf[sheet], strength=is_str_day(label) and is_wd_sheet(sheet))
+                   for label, sheet in cyc},
         "check":  parse_split_check(wb),
         "budget": None,
         "backBudget": None,
@@ -1861,6 +1905,7 @@ if ("serviceWorker" in navigator) {
   --ink:#F0EEE9; --mute:#8B95A1; --dim:#5F6874;
   --sq:#C93A42; --dl:#2B62B0; --bp:#DDA51B; --mp:#2E9161;
   --chrome:#B9C0C8; --pad:16px;
+  --str:#9A74D6;   /* 2026-12-21 스트렝스 주(보라 — 엑셀 3주_달력 · 요일 시트 '스트렝스 주' 줄과 같은 색) */
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
@@ -2132,6 +2177,8 @@ details.slog summary b{color:var(--ink)}
   letter-spacing:-.02em}
 .cal-cell span{font-size:9.5px;line-height:1.25;color:var(--mute);word-break:keep-all}
 .cal-cell em{font-style:normal;font-size:9px;font-weight:800;color:var(--dim);margin-top:auto}
+.cal-cell.str{border-left-color:var(--str);background:rgba(154,116,214,.13)}
+.cal-cell.str i,.cal-cell.str em{color:var(--str)}
 .cal-key{display:flex;flex-wrap:wrap;gap:5px 12px;margin:13px 2px 0}
 .cal-key span{display:inline-flex;align-items:center;gap:5px;font-size:11px;
   font-weight:700;color:var(--mute)}
@@ -2254,7 +2301,12 @@ const WEEKS = D.config.weeks;
    안쪽은 21일 틀(날짜 · 기록 · 그립 회전 · 디로드) 그대로 — 화면에만 이름. D.dayLab = 빌드 day_label */
 const DLAB = D.dayLab||{};
 const DLW = d => DLAB[d] || (d+"일차");                              /* 1주 월 · 스트렝스 월 · 3주 금 */
-const DL = d => DLAB[d] ? DLAB[d].replace(/^\d+주 /,"") : d+"일";     /* 월 · 스트렝스 월 — 탭 */
+const DL = d => DLAB[d] ? DLAB[d].replace(/^\d+주 /,"") : d+"일";     /* 월 · 스트렝스 월 */
+/* 2026-12-21 사용자 B안("B로 가고, 달력에는 표시해놔줘") — 탭은 월 ~ 일만. 스트렝스 월은 월요일 탭 안에서(그 주가 오면 메인만 3회).
+   안쪽 21일 틀 · 스트렝스 판정은 그대로 — 스트렝스 주는 달력 보라 칸 · 날 제목 앞 '스트렝스 월'로 보인다 */
+const TN = d => DL(d).replace(/^스트렝스 /,"");                     /* 탭 — 월 ~ 일 */
+const STRD = d => /^스트렝스/.test(DLAB[d]||"");
+const STR0 = (D.backOrder||[]).find(STRD);                         /* 스트렝스 주 첫날(안쪽 15) */
 /* 표가 6주차에서 시작한다 — '몇 번째 줄'과 '몇 주차'가 다르므로 첫 줄 번호를 따로 쥔다 */
 const WBASE = D.config.base||1, WLAST = WBASE+WEEKS-1;
 const LIFT = D.config.lifts;
@@ -3129,7 +3181,7 @@ function dayHTML(d,week){
       <div class="cal-days"><input id="sl-url" class="log-in wide" type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${escAttr(SYNC_URL)}">
         <button id="sl-url-save">저장</button>${SYNC_URL?`<button id="sl-url-del">끄기</button>`:""}</div></details>` : "";
   /* 2026-12-20 날 이름을 제목 앞에(1주 월 · 2주 월은 그립 차례가 다르다) — 제목이 이미 그 이름으로 시작하면(스트렝스 월) 안 붙임 */
-  const dn = mode==="back"&&DLAB[tab]&&D.back[tab]===d&&d.t.indexOf(DLAB[tab])!==0 ? `<span style="color:var(--mute)">${esc(DLW(tab))} · </span>` : "";
+  const dn = mode==="back"&&DLAB[tab]&&D.back[tab]===d&&d.t.indexOf(DLAB[tab])!==0 ? `<span style="color:${STRD(tab)?"var(--str)":"var(--mute)"}">${esc(DLW(tab))} · </span>` : "";
   return `<h2 class="daytitle">${dn}${esc(d.t)}</h2><p class="daysub">${esc(d.sub)}</p>${bar}${wgo}${go}${sl}
     ${cards}${notesHTML(d.pre)}${body}
     <div class="total"><span>세트 합계</span><b class="num">${done!==d.total?`${done} <i style="font-style:normal;font-weight:600;color:var(--mute);font-size:13px">/ 설계 ${d.total}</i>`:d.total}</b></div>${holdBox}${notesHTML(d.notes)}`;
@@ -3349,6 +3401,15 @@ function cycFix(c){
       지금이 몇 번째 사이클인지는 그대로 두므로 중량은 되돌아가지 않고, 밀린 만큼 다음 칸이 늦게 온다.
       영구히 맞추려면 엑셀 시작중량_설정 '사이클 1일차 기준일'.</p></details>`;
 }
+/* 2026-12-21 사용자 "달력에는 표시해놔줘" — 오늘 카드: 이번 주가 스트렝스 주면 그렇게 · 아니면 다음 스트렝스 주 날짜(디로드 주는 건너뜀) */
+function strNote(cd){
+  if(!STR0) return "";
+  if(cd&&STRD(cd.day)&&!cd.dl) return `<p style="color:var(--str);font-weight:800">이번 주 = 스트렝스 주 — 월 ~ 목 메인만 무거운 3회 · 나머지 그대로</p>`;
+  const t=ymd(new Date());
+  for(let i=1;i<70;i++){ const k=dayAdd(t,i), c=cycDayOf(k);
+    if(c&&!c.dl&&c.day===STR0) return `<p style="color:var(--mute)">다음 스트렝스 주 · <span style="color:var(--str);font-weight:800">${+k.slice(5,7)}/${+k.slice(8)}(${DOWK(k)})</span>부터 월 ~ 목</p>`; }
+  return "";
+}
 function backCalHTML(){
   const now=new Date(), tKey=ymd(now), cur=backWeekOf(tKey), cd=cycDayOf(tKey);
   const keys=Object.keys(LIFT).filter(k=>!LIFT[k].acc);
@@ -3359,6 +3420,7 @@ function backCalHTML(){
   const today = cd ? (()=>{ const P=CPLAN[cd.day]||{}, rest=!P.n;
       return `<p><b style="color:${CACC(cd.day)||"var(--ink)"}">오늘 ${esc(DLW(cd.day))} · ${esc(P.c||"휴식")}</b>${rest?"":` · ${P.n}세트 · ${P.m}분`}</p>
         ${cd.dl?`<p style="color:var(--mute)">디로드 주 — 세트 절반 · 데드 쉼 · 무게는 ${cd.round}사이클 그대로</p>`:""}
+        ${strNote(cd)}
         ${cd.round<1?`<p style="color:var(--mute)">3주 사이클 시작 전날 — ${+CANCHOR.slice(5,7)}/${+CANCHOR.slice(8)}(${DOWK(CANCHOR)})이 1사이클 ${esc(DLW("1"))} ${esc(cShort("1"))}다</p>`:""}
         ${rest?"":`<button class="day-go" data-bcal="${cd.day}">${esc(DLW(cd.day))} 운동 보기</button>`}`; })()
     : CANCHOR&&dayGap(tKey,CANCHOR)<0
@@ -3388,15 +3450,16 @@ function backCalHTML(){
     const d=new Date(ym.y,ym.m,dn), key=ymd(d), w=backWeekOf(key), c=cycDayOf(key);
     const P=c?CPLAN[c.day]||{}:{}, rest=c&&!P.n, acc=c&&!rest?CACC(c.day):"";
     /* 사이클 첫날 칸에 그 사이클의 중량 칸을 적는다 */
-    const badge = w && c && c.day===D.backOrder[0] ? (w.deload?"디로드":`${w.wk}칸`) : "";
-    cells.push(`<div class="cal-cell${c?"":" blank"}${key===tKey?" today":""}${rest?" rest":""}${d.getDay()===0?" sun":""}"
+    const sd = c && !c.dl && STRD(c.day);      /* 2026-12-21 스트렝스 주 — 보라 칸 · 첫날(월)에 '스트렝스 주' */
+    const badge = w && c && c.day===D.backOrder[0] ? (w.deload?"디로드":`${w.wk}칸`) : (sd && c.day===STR0 ? "스트렝스 주" : "");
+    cells.push(`<div class="cal-cell${c?"":" blank"}${key===tKey?" today":""}${rest?" rest":""}${sd?" str":""}${d.getDay()===0?" sun":""}"
       ${c&&!rest?`data-bcal="${c.day}" data-bdate="${key}"`:""} style="${acc?`--acc:${acc}`:""}">
       ${SETS[key]?`<span class="sl-dot"></span>`:""}<b>${dn}</b>${c?`<i style="color:${acc||(rest?"var(--mute)":"var(--ink)")}">${esc(calLab(c.day))}</i>
         <span>${esc(rest?"휴식":cShort(c.day))}</span>`:""}${badge?`<em>${badge}</em>`:""}</div>`);
   }
 
   return `<h2 class="daytitle">달력</h2>
-  <p class="daysub"><b>3주 사이클</b> — 1 · 2주 = v24 상하 6일(같은 주 두 번) · 3주 = 스트렝스 월 ~ 목 + 금 · 토 · 일 그대로(12/21 = 2주 월부터 v24)${CA&&CA.dlLen>0?` · 사이클 ${CA.dlEvery||CA.dlFirst}개마다 디로드 주 ${CA.dlLen}일`:""}. 오늘 할 일차는 날짜가 정한다(칸을 누르면 그 일차로) — 계획 없이 쉬면 엑셀 기준일을 뒤로.
+  <p class="daysub"><b>3주 사이클</b> — 1 · 2주 = v24 상하 6일(같은 주 두 번) · 3주 = <b style="display:inline;color:var(--str)">스트렝스 주</b>(보라 칸 — 월 ~ 목 메인만 무거운 3회 · 나머지 그대로 · 탭은 그대로 월 ~ 일)${CA&&CA.dlLen>0?` · 사이클 ${CA.dlEvery||CA.dlFirst}개마다 디로드 주 ${CA.dlLen}일`:""}. 오늘 할 일차는 날짜가 정한다(칸을 누르면 그 일차로) — 계획 없이 쉬면 엑셀 기준일을 뒤로.
     <b>중량은 사이클마다 한 칸</b> 오른다 — 사이클 첫날(1주 월) 칸에 그 사이클의 칸 번호가 적힌다.</p>
   ${head}
   <div class="cal-bar"><button id="cal-prev">‹</button>
@@ -3404,9 +3467,9 @@ function backCalHTML(){
     <button id="cal-today">오늘</button><button id="cal-next">›</button></div>
   <div class="cal-grid">${[...DOW].map((w,i)=>`<div class="cal-dow${i===0?" sun":""}">${w}</div>`).join("")}
     ${cells.join("")}</div>
-  <div class="cal-key">${D.backOrder.filter((d,i,a)=>!D.dayLab||a.findIndex(x=>DL(x)===DL(d))===i).map(d=>{ const acc=CPLAN[d]&&CPLAN[d].n?CACC(d):"";
-    return `<span><i style="background:${acc||"transparent"};${acc?"":"border:1px dashed var(--line)"}"></i>${esc(D.dayLab?DL(d):d)} ${esc(cShort(d)||"휴식")}${
-      D.back[d]&&D.back[d].main&&LIFT[D.back[d].main]?` <b>${esc(LIFT[D.back[d].main].ko)}</b>`:""}</span>`; }).join("")}</div>`;
+  <div class="cal-key">${D.backOrder.filter((d,i,a)=>!D.dayLab||a.findIndex(x=>TN(x)===TN(d))===i).map(d=>{ const acc=CPLAN[d]&&CPLAN[d].n?CACC(d):"";
+    return `<span><i style="background:${acc||"transparent"};${acc?"":"border:1px dashed var(--line)"}"></i>${esc(D.dayLab?TN(d):d)} ${esc(cShort(d)||"휴식")}${
+      D.back[d]&&D.back[d].main&&LIFT[D.back[d].main]?` <b>${esc(LIFT[D.back[d].main].ko)}</b>`:""}</span>`; }).join("")}${STR0?`<span><i style="background:var(--str)"></i>스트렝스 주 — 월 ~ 목 메인만 3회</span>`:""}</div>`;
 }
 /* 복귀 주차 보정 — 디로드나 통째로 쉰 주를 뒤로 미룬다. 이 폰에만 남는다 */
 function backFix(cur){
@@ -4587,13 +4650,13 @@ const tabsFor = m => (m==="home"
   : [["time","시간"]].concat(D.prep?[["prep","배송"]]:[],[["bcal","달력"],["bplan","사이클"],["prog","증량"],["check","검산"]],
       (D.dayLab?dayTabs():D.backOrder.filter(d=>!(D.back[d]&&D.back[d].rest)).map(d=>[d,d+"일"]))));
 
-/* 2026-12-20 — 탭 = 월 ~ 일 · 스트렝스 월 ~ 목(2026-12-21 A ~ D에서). 같은 이름 날이 사이클에 여럿(1주 월 · 2주 월)이라 오늘부터 처음 오는 그 날로 간다.
+/* 2026-12-20 — 탭 = 월 ~ 일(2026-12-21 B안 — 스트렝스 월 ~ 목 탭을 요일 탭에 합침 · TN). 같은 이름 날이 사이클에 여럿(1주 월 · 2주 월 · 스트렝스 월)이라 오늘부터 처음 오는 그 날로 간다.
    보고 있는 날이 그 이름이면 그 날 그대로(달력에서 지난 날을 눌러 들어와도 탭이 켜져 보인다) */
 function dayTabs(){
   const t=ymd(new Date()), first={}, names=[];
-  for(let i=0;i<63;i++){ const c=cycDayOf(dayAdd(t,i)); if(c&&c.day&&!(DL(c.day) in first)) first[DL(c.day)]=String(c.day); }
-  D.backOrder.forEach(d=>{ const n=DL(d); if(names.indexOf(n)<0) names.push(n); });
-  return names.map(n=>[(D.back[tab]&&DL(tab)===n)?tab:(first[n]||D.backOrder.find(x=>DL(x)===n)), n])
+  for(let i=0;i<63;i++){ const c=cycDayOf(dayAdd(t,i)); if(c&&c.day&&!(TN(c.day) in first)) first[TN(c.day)]=String(c.day); }
+  D.backOrder.forEach(d=>{ const n=TN(d); if(names.indexOf(n)<0) names.push(n); });
+  return names.map(n=>[(D.back[tab]&&TN(tab)===n)?tab:(first[n]||D.backOrder.find(x=>TN(x)===n)), n])
     .filter(([d])=>D.back[d]&&!D.back[d].rest);
 }
 function reAlt(){

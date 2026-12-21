@@ -24,6 +24,8 @@ csv는 그대로(실제로 한 날 · 일차 · 이름 그대로).
 2026-12-20 사용자("3주차에는 스트렝스이니깐, 그냥 스트렝스 a, b, c, d"): 3주 월 ~ 목은 '스트렝스 A' ~ 'D' 시트로 따로(앱 탭과 같다 ·
 이름은 앱 D.dayLab). 시트 = 월요일 ~ 일요일 · 스트렝스 A ~ D · show --day 스트렝스A(또는 A) · time도 그 이름으로.
 2026-12-21 사용자("스트렝스주는 스트렝스 월 이렇게"): 스트렝스 A ~ D → 스트렝스 월 ~ 목 · show --day 스트렝스월(옛 A ~ D도 받음).
+2026-12-21 오후 사용자 B안("B로 가고"): 스트렝스 탭이 요일 시트에 합쳐졌다 — 보기 표도 다시 월요일 ~ 일요일만
+(스트렝스 주 '(3회)' 줄은 그 요일 시트 본래 이름 바로 뒤 · 12/19와 같은 꼴). show --day 스트렝스월 = 월요일.
 """
 import argparse
 import csv
@@ -204,7 +206,7 @@ def _era(d):
     return "v22" if d < (_app_data().get("v23Start") or V23) else "v23"
 
 
-ORDER = list(WDS) + [f"스트렝스 {x}" for x in "월화수목"]   # 2026-12-21 A ~ D → 월 ~ 목
+ORDER = list(WDS)   # 2026-12-21 B안 — 스트렝스 월 ~ 목도 그 요일 시트(오전엔 따로였다)
 
 
 def _lab_long(day):
@@ -218,12 +220,12 @@ def _lab_long(day):
 
 
 def _wd(day):
-    """앱 일차(1~21) → 시트 이름 키 — 요일 글자(1 · 2주 · 3주 금 ~ 일) 또는 '스트렝스 월'(3주 월 ~ 목 · 2026-12-21)"""
-    return re.sub(r"^\d+주 ", "", _lab_long(day)) if str(day).isdigit() else str(day)
+    """앱 일차(1~21) → 시트 이름 키 — 요일 글자(1 · 2 · 3주 다 · 스트렝스 월도 '월' — 2026-12-21 B안)"""
+    return re.sub(r"^(?:\d+주|스트렝스) ", "", _lab_long(day)) if str(day).isdigit() else str(day)
 
 
 def _wd_days(wd):
-    """시트 이름 키 → 그 날 앱 일차들(월 = 1 · 8 · 스트렝스 월 = 15)"""
+    """시트 이름 키 → 그 날 앱 일차들(월 = 1 · 8 · 15(스트렝스 월))"""
     return [d for d in _app_ex() if _wd(d) == wd]
 
 
@@ -233,15 +235,15 @@ def _lab_txt(k):
 
 
 def _day_arg(v):
-    """--day 값 → 시트 이름 키: 1~21 · 월 · 월요일 · 스트렝스월 · 스트렝스 월 · 옛 스트렝스A · A(= 스트렝스 월)"""
+    """--day 값 → 시트 이름 키: 1~21 · 월 · 월요일 · 스트렝스월 · 옛 스트렝스A · A(= 월 — 2026-12-21 B안 스트렝스 날도 요일 시트)"""
     t = str(v).replace(" ", "").replace("_", "").replace("요일", "")
     if t.isdigit():
         return _wd(t)
     m = re.fullmatch(r"스트렝스([월화수목])", t)
     if m:
-        return f"스트렝스 {m.group(1)}"
+        return m.group(1)
     m = re.fullmatch(r"(?:스트렝스)?([A-Da-d])", t)
-    return f"스트렝스 {'월화수목'['ABCD'.index(m.group(1).upper())]}" if m else t
+    return '월화수목'['ABCD'.index(m.group(1).upper())] if m else t
 
 
 def _ord(k):

@@ -218,6 +218,27 @@ details p{margin:7px 0 0;font-size:12.5px;color:var(--mute);line-height:1.6}
 .tm-ss .tm-wr{flex:none;text-align:right;white-space:nowrap}
 .tm-ss .tm-wr.md{font-size:17px}
 .tm-ss .tm-wr.lg{font-size:14px;max-width:52%;white-space:normal;word-break:keep-all}
+/* 2026-12-26 타이머 종목 카드 — 종목을 누르면 아래에서 올라온다. 읽기만(운동 중 잘못 누르지 않게) */
+.tm-i{display:inline-block;width:17px;height:17px;margin-left:5px;border:1.5px solid currentColor;border-radius:50%;
+  font:800 11px/15px sans-serif;text-align:center;opacity:.65;vertical-align:2px;text-decoration:none}
+#tm-name,.tm-ss .rw{cursor:pointer}
+#tm-card{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.6);display:flex;align-items:flex-end}
+#tm-card[hidden]{display:none}
+.tmc{width:100%;max-height:82%;display:flex;flex-direction:column;background:var(--surface);color:var(--ink);
+  border-radius:18px 18px 0 0;border-top:1px solid var(--line);animation:tmcUp .18s ease-out}
+@keyframes tmcUp{from{transform:translateY(40px);opacity:.4}}
+.tmc-top{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 10px 18px;border-bottom:1px solid var(--line)}
+.tmc-top b{font-size:17px;font-variant-numeric:tabular-nums}
+.tmc-top button{font:inherit;font-size:15px;font-weight:800;padding:10px 18px;border-radius:12px;border:1px solid var(--line);
+  background:var(--raised);color:var(--ink);cursor:pointer}
+.tmc-in{overflow-y:auto;overscroll-behavior:contain;padding:14px 18px calc(env(safe-area-inset-bottom) + 24px);line-height:1.5}
+.tmc-in h4{margin:0;font-size:20px;line-height:1.3}
+.tmc-in .mg{font-size:13px;color:var(--mute);margin-top:3px}
+.tmc-in .tm-wr{display:block;margin-top:8px;font-size:26px}
+.tmc-in .sub{font-size:13.5px;color:var(--mute);margin-top:3px}
+.tmc-in h5{margin:16px 0 4px;font-size:12.5px;color:var(--mute)}
+.tmc-in p{margin:0;font-size:15px;white-space:pre-line}
+.tmc-in .kn{margin-top:10px;padding:8px 12px;border-radius:12px;background:#f5c400;color:#111;font-size:13.5px;font-weight:700}
 #tm-meta .tm-wr{display:block;margin-top:3px;font-size:27px;color:var(--ink)}
 #tm-meta .tm-wr.lg{font-size:18px}
 .tm-ss .msg{margin-top:7px;font-size:14px;font-weight:800;color:var(--ink)}
@@ -443,6 +464,7 @@ details.slog summary b{color:var(--ink)}
     <button id="tm-next">건너뛰기 &#9654;</button>
   </div>
   <p class="tm-up" id="tm-up"></p>
+  <div id="tm-card" hidden></div>
 </div>
 <button id="tm-mini" hidden></button>
 <script>
@@ -2442,6 +2464,39 @@ function tmWR(e,wu){
   const ov = p[0]==="lift" ? OV.lifts[p[1]] : OV.ex[p.slice(1).join("|")];
   return `<span class="tm-wr${(w+rp).length>13?" lg":(w+rp).length>8?" md":""}"><span class="tm-w${ov?" edited":""}" data-tmw="${escAttr(key)}">${esc(w)}</span>${rp?" × "+esc(rp):""}</span>`;
 }
+/* 2026-12-26 종목 카드(사용자 "종목 누르면 카드 뜨는 것도") — 타이머는 그대로 돌고, 위에 남은 시간이 같이 간다.
+   닫기: 단추 · 바깥 어두운 곳 · 폰 뒤로 가기 */
+function tmCardOpen(name){
+  if(!TM) return;
+  const x=TM.st.find(y=>!y.wt&&(y.e.of||y.e).name===name); if(!x) return;
+  const e=x.e.of||x.e, g=mode==="back"?gripOf(e):null, sets=effSets(e,week), rk=rackLine(e);
+  const wu=TM.st.some(y=>y.wu&&y.e===e);
+  const sec=(h,b)=>b?`<h5>${h}</h5><p>${esc(b)}</p>`:"";
+  const el=document.getElementById("tm-card");
+  el.innerHTML=`<div class="tmc" role="dialog" aria-label="종목 카드"><div class="tmc-top"><b id="tmc-t"></b><button data-tmcx="1">닫기</button></div><div class="tmc-in">
+    <h4>${esc(g?exName(e):e.name)}</h4><div class="mg">${esc(e.mg||"")}</div>
+    ${tmWR(e).replace(/ data-tmw="[^"]*"/,"").replace(/class="tm-w( edited)?"/,"")}
+    <div class="sub">${sets}세트 · 수행 ${armWk(e,e.wk)}초 · 휴식 ${restLabel(e)}${e.drop?" · 마지막 드롭세트":""}</div>
+    ${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}
+    ${g?sec("그립",g.t+(g.cue?"\n▸ "+g.cue:"")):""}
+    ${wu?sec("예열 1세트",wuT(e)):""}
+    ${sec("랙 · 스테이션",rk)}
+    ${TM.date?`<h5>지난 기록</h5>${sHistHTML(TM.tab,e.name,TM.date)}`:""}
+    ${sec("메모",String(e.memo||"").split(/\s*\|\|\s*/).filter(Boolean).join("\n\n"))}${sec("대체 종목",e.alt)}</div></div>`;
+  if(el.hidden){ el.hidden=false; try{ history.pushState({tmCard:1},""); }catch(_){} }
+  tmCardTick();
+}
+function tmCardTick(){
+  const b=document.getElementById("tmc-t"); if(!b||!TM) return;
+  b.textContent=(TM.run?PH[TM.st[TM.i].p][0]:"일시정지")+" "+document.getElementById("tm-time").textContent;
+  b.style.color=TM.run?PH[TM.st[TM.i].p][1]:"";
+}
+function tmCardClose(){
+  const el=document.getElementById("tm-card"); if(el.hidden) return;
+  el.hidden=true; el.innerHTML="";
+  try{ if(history.state&&history.state.tmCard) history.back(); }catch(_){}
+}
+window.addEventListener("popstate",()=>{ const el=document.getElementById("tm-card"); el.hidden=true; el.innerHTML=""; });
 function tmEditW(el){
   const p=el.dataset.tmw.split("|");
   /* 입력칸을 먼저 걷어내고 다시 그린다 — 그냥 tmPaint를 부르면
@@ -2467,7 +2522,7 @@ function tmSsHTML(){
   const kind=o=>o.m.length===2?"슈퍼세트":o.m.length===3?"트리플세트":"자이언트 세트("+o.m.length+"종목)";
   const nm=e=>esc(mode==="back"?exName(e):e.name);
   const row=(e,c,n)=>{ const g=mode==="back"?gripOf(e):null;
-    return `<div class="rw ${c}"><span class="nm">${c==="on"?"<em>지금</em>":c==="nx"?"<em>다음</em>":""}${nm(e)}<i>×${n}</i>${
+    return `<div class="rw ${c}" role="button" data-tmcard="${escAttr((e.of||e).name)}"><span class="nm">${c==="on"?"<em>지금</em>":c==="nx"?"<em>다음</em>":""}${nm(e)}<i>×${n} ›</i>${
       g?`<small>그립 · ${esc(g.t)}</small>`:""}${
       s.p!=="work"&&nw&&nw.wu&&nw.e===e?`<small>예열 먼저 · ${esc(wuT(e))}</small>`:""}</span>${tmWR(e,c==="on"&&s.wu&&s.p==="work")}</div>`; };
   const chain=(o,on,nx,rd)=>`<div class="ch">`+o.m.map((e,k)=>
@@ -2502,7 +2557,7 @@ function tmPaint(){
   document.getElementById("tm-ctx").textContent=TM.title+" · "+s.li+"/"+s.ln+" 종목";
   /* 그립 회전 종목은 이름 아래에 이번 사이클 그립을 크게 — 타이머에서 나가지 않고 본다 */
   const gNow = mode==="back" ? gripOf(s.e) : null;
-  document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
+  document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(s.wt?"":`<span class="tm-i">i</span>`)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
   { const el=document.getElementById("tm-ss"), h=tmSsHTML(); if(el.dataset.h!==h&&!el.querySelector("input")){ el.innerHTML=h; el.dataset.h=h; }
     /* 칸이 없으면(혼자 하는 종목) 이름 아래에 무게 × 횟수를 크게 · 칸이 있으면 부위만(무게는 칸에) */
     const wuW=s.wu&&s.p==="work", inBox=h.includes(`data-tmw="${escAttr(tmKey(s.e))}"`);
@@ -2533,6 +2588,7 @@ function tmPaint(){
   document.getElementById("tm-time").textContent=
     mmss(TM.run?Math.max(0,Math.ceil((TM.endAt-Date.now())/1000)):Math.ceil(TM.rest/1000));
   document.getElementById("tm-play").textContent=TM.run?"일시정지":"계속";
+  tmCardTick();
   /* 종목이 바뀐다 — 쉬는 동안 눈으로도 확인하게 상단과 같은 형식으로 적는다.
      읊어 주는 내용과 같다. 소리를 껐거나 못 들었을 때의 몫이기도 하다.
      여기 무게도 눌러 고칠 수 있다 — 다음 종목 준비는 쉬는 동안 하는 것이니 */
@@ -2607,6 +2663,7 @@ function tmMiniPaint(){
 }
 function tmMin(){
   if(!TM) return;
+  tmCardClose();
   const s=TM.st[TM.i], nm=s&&s.e?(s.e.of||s.e).name:null;
   TM.min=true; document.getElementById("tm").hidden=true; document.body.style.overflow="";
   tab=TM.tab; week=TM.week; if(TM.date) LOGDATE={day:TM.tab,date:TM.date};
@@ -2651,7 +2708,7 @@ function tmLoop0(){
   const left=Math.max(0,Math.ceil((TM.endAt-now)/1000));
   if(left!==tmLeft){
     tmLeft=left;
-    document.getElementById("tm-time").textContent=mmss(left);
+    document.getElementById("tm-time").textContent=mmss(left); tmCardTick();
   }
 }
 function tmStart(d,from,G){
@@ -2729,6 +2786,7 @@ function tmPause(){
   tmLeft=-1; tmPaint(); tmMedia();
 }
 function tmClose(){
+  tmCardClose();
   clearInterval(tmInt); tmInt=null; TM=null; tmLeft=-1; tmUnlock(); tmHush(); tmDrop();
   document.getElementById("tm-mini").hidden=true;
   /* 유지음은 끊는다 — 타이머를 닫고도 계속 흘리면 배터리만 먹는다.
@@ -3017,8 +3075,13 @@ tmMuteBtn.onclick=()=>{
 };
 /* 두 줄 다 tmPaint가 매번 새로 그리므로 개별 onclick은 붙자마자 사라진다 */
 document.getElementById("tm").addEventListener("click",ev=>{
+  if(ev.target.id==="tm-card"||ev.target.closest("[data-tmcx]")) return tmCardClose();
   const el=ev.target.closest("[data-tmw]");
   if(el) return tmEditW(el);
+  /* 무게 칸은 고치기, 나머지 줄 · 큰 종목 이름은 카드 */
+  const cd=ev.target.closest("[data-tmcard],#tm-name");
+  if(cd&&TM&&!ev.target.closest("input")){ const s=TM.st[TM.i];
+    return cd.id==="tm-name" ? (s.wt?null:tmCardOpen((s.e.of||s.e).name)) : tmCardOpen(cd.dataset.tmcard); }
   const wb=ev.target.closest("[data-twk]");
   if(wb) return tmWkAdj(+wb.dataset.twk);
   const wsv=ev.target.closest("[data-twksave]");

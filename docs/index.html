@@ -194,6 +194,23 @@ details p{margin:7px 0 0;font-size:12.5px;color:var(--mute);line-height:1.6}
 .tm-rk{display:inline-block;margin-top:8px;padding:5px 12px;border-radius:14px;font-size:13.5px;font-weight:800;
   color:var(--ink);border:1px solid var(--mute)}
 #tm-wk{margin-top:10px}
+/* 2026-12-25 슈퍼 · 트리플세트 묶음 칸(사용자 — 슈퍼세트인 줄 모르고 쉬다가 당황) — 목록의 '슈퍼세트' 글자와 같은 초록 */
+#tm-ss:empty{display:none}
+.tm-ss{margin:-6px 0 14px;padding:9px 12px 10px;border:1.5px solid var(--mp);border-radius:14px;max-width:100%;
+  font-size:13px;line-height:1.45}
+.tm-ss .hd{font-size:13.5px;font-weight:800;color:var(--mp)}
+.tm-ss .ch{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px 6px;margin-top:7px}
+.tm-ss .ch span{padding:3px 9px;border-radius:10px;background:var(--surface);color:var(--mute);font-weight:700;
+  border:1.5px solid transparent}
+.tm-ss .ch span.on{background:var(--mp);color:#fff}
+.tm-ss .ch span.nx{border-color:var(--mp);color:var(--ink)}
+.tm-ss .ch span.off{opacity:.38;text-decoration:line-through}
+.tm-ss .ch i{font-style:normal;margin-left:4px;opacity:.75;font-variant-numeric:tabular-nums}
+.tm-ss .ar{color:var(--mp);font-weight:800}
+.tm-ss .msg{margin-top:7px;font-size:14px;font-weight:800;color:var(--ink)}
+.tm-ss .msg b{color:var(--mp)}
+/* 칸이 떠 있으면 다이얼을 그만큼 줄여 아래 기록 칸이 화면 밖으로 밀리지 않게 */
+.tm-body:has(.tm-ss) .tm-dial{width:min(64vw,250px,26vh)}
 /* 세트 기록 (2026-11-13) */
 details.slog{margin:8px 0 0;border-top:1px dashed var(--line);padding-top:6px}
 details.slog summary{font-size:12px;font-weight:700;color:var(--mute);cursor:pointer}
@@ -394,6 +411,7 @@ details.slog summary b{color:var(--ink)}
   <div class="tm-body">
     <h3 id="tm-name"></h3>
     <p id="tm-meta"></p>
+    <div id="tm-ss"></div>
     <div class="tm-dialwrap"><div class="tm-dial" id="tm-dial"><span id="tm-phase"></span><b id="tm-time">00:00</b></div
       ><button id="tm-min" aria-label="타이머는 돌려 둔 채 잠깐 나가기">&#8601; 나가기</button></div>
     <p id="tm-set"></p>
@@ -2025,6 +2043,10 @@ function tmSteps(d,week,from,Sf,G){
   live.forEach(e=>{ const g=groups[groups.length-1];
     if(g&&e.ss&&g[0].ss===e.ss) g.push(e); else groups.push([e]); });
   const st=[], IN=mode==="back"&&D.wuIn?D.wuIn[dayKey(d)]:null;
+  /* 2026-12-25 묶음 칸 — 두 종목 이상 묶음이면 단계마다 {m 종목들 · s 세트 수 · n 라운드}를 붙인다(램프 단계는 빼고) */
+  const GO=new Map();
+  groups.forEach(g=>{ if(g.length<2) return;
+    const o={m:g,s:g.map(S),n:Math.max.apply(null,g.map(S))}; g.forEach(e=>GO.set(e,o)); });
   groups.forEach(g=>{ const n=Math.max.apply(null,g.map(S));
     for(let k=1;k<=n;k++) g.forEach(e=>{
       if(k>S(e)) return;
@@ -2067,7 +2089,7 @@ function tmSteps(d,week,from,Sf,G){
   }
   const out=st.slice(cut);
   if(out.length) out.unshift({p:"prep",t:PREP,e:out[0].e,set:out[0].set,sets:out[0].sets});
-  out.forEach(x=>{ x.li=live.indexOf(x.e.of||x.e)+1; x.ln=live.length; });
+  out.forEach(x=>{ x.li=live.indexOf(x.e.of||x.e)+1; x.ln=live.length; if(!x.ramp&&GO.has(x.e)) x.G=GO.get(x.e); });
   return out;
 }
 function tmW(e){
@@ -2407,6 +2429,37 @@ function tmSet(id,html){
   if(el.querySelector("input")) return;
   el.innerHTML=html;
 }
+/* 2026-12-25 묶음 칸 — 사용자: 슈퍼세트인 줄 모르고 쉬다가 막상 들어가면 당황했다.
+   묶음 안(예열 · 세트 · 전환 휴식): 몇 세트 묶음인지 · 라운드 · 종목 사슬(지금 = 초록 · 다음 = 초록 테두리) · 끝나면 어디로.
+   묶음 앞 휴식 · 준비: '다음 ▸ 트리플세트' 미리 — 자리 · 무게를 쉬는 동안 챙기게. 짝이 먼저 끝난 라운드는 흐리게 */
+function tmSsHTML(){
+  const s=TM.st[TM.i]; let j=TM.i+1;
+  while(j<TM.st.length&&TM.st[j].p!=="work") j++;
+  const nw=TM.st[j]||null, G=s.G;
+  const kind=o=>o.m.length===2?"슈퍼세트":o.m.length===3?"트리플세트":"자이언트 세트("+o.m.length+"종목)";
+  const nm=e=>esc(mode==="back"?exName(e):e.name);
+  const chain=(o,on,nx,rd)=>`<div class="ch">`+o.m.map((e,k)=>
+    `<span class="${e===on?"on":e===nx?"nx":rd&&o.s[k]<rd?"off":""}">${nm(e)}<i>×${o.s[k]}</i></span>`).join('<b class="ar">→</b>')+`</div>`;
+  if(s.p==="prep"||s.p!=="work"&&!(nw&&G&&nw.G===G)){
+    const o=nw&&nw.G; if(!o) return "";
+    const t=Math.max.apply(null,o.m.slice(0,-1).map(e=>restAt(e,1)));
+    return `<div class="tm-ss"><div class="hd">다음 ▸ ${kind(o)} · ${o.n}라운드</div>${chain(o,null,o.m[0],0)}`+
+      `<div class="msg">세트마다 쉬지 않고 바로 다음 종목으로${t>0?` (전환 ${t}초)`:""}<br><b>자리 · 무게 지금 미리 챙기기</b></div></div>`;
+  }
+  if(!G) return "";
+  const work=s.p==="work", rd=work||!nw?s.set:nw.set, act=G.m.filter((e,k)=>G.s[k]>=rd);
+  const nxt=nw&&nw.G===G?nw:null, after=TM.st[TM.i+1], rt=after&&after.p==="rest"?after.t:0;
+  let msg;
+  if(act.length<2) msg=`짝은 끝 — <b>${nm(act[0]||s.e)}</b> 남은 세트만`;
+  else if(s.wu) msg=work?"예열 세트 — 본세트부터 번갈아":`예열 뒤 ▸ <b>${nm(s.e)}</b> 본세트 — 그다음부터 번갈아`;
+  else if(!nxt) msg=work?"묶음 마지막 세트":"묶음 끝";
+  else if(nxt.e===s.e) msg=work?`끝나면 휴식 → 다시 <b>${nm(s.e)}</b>`:`쉬고 다시 ▸ <b>${nm(s.e)}</b>`;
+  else if(nxt.set===s.set) msg=work?`이 세트 끝나면 쉬지 말고 바로 ▸ <b>${nm(nxt.e)}</b>${rt?` (전환 ${rt}초)`:""}`
+                                    :`바로 ▸ <b>${nm(nxt.e)}</b> — 쉬지 말고 이동`;
+  else msg=work?`끝나면 휴식 ${rt<60?rt+"초":Math.floor(rt/60)+"분"+(rt%60?" "+rt%60+"초":"")} → 다시 ▸ <b>${nm(nxt.e)}</b>부터`:`쉬고 라운드 ${nxt.set} ▸ <b>${nm(nxt.e)}</b>부터`;
+  return `<div class="tm-ss"><div class="hd">${kind(G)} · 라운드 ${rd} / ${G.n}</div>`+
+    `${chain(G,work?s.e:null,nxt&&nxt.e!==s.e?nxt.e:(work?null:s.e),rd)}<div class="msg">${msg}</div></div>`;
+}
 function tmPaint(){
   if(!TM) return;
   const s=TM.st[TM.i], nx=TM.st[TM.i+1], ph=PH[s.p];
@@ -2417,6 +2470,7 @@ function tmPaint(){
   const gNow = mode==="back" ? gripOf(s.e) : null;
   document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
   tmSet("tm-meta",tmMeta(s.e));
+  { const el=document.getElementById("tm-ss"), h=tmSsHTML(); if(el.dataset.h!==h){ el.innerHTML=h; el.dataset.h=h; } }
   document.getElementById("tm-set").textContent=(s.wu?(s.wn>1?(s.p==="work"?"예열 "+s.wj+" / "+s.wn:"예열 뒤 휴식 · 다음은 "+(s.wj<s.wn?"예열 "+(s.wj+1):"1세트"))
                                                        :(s.p==="work"?"예열 세트":"예열 뒤 휴식 · 다음은 1세트"))+" · 본세트 "+s.sets
     :s.ramp?"램프 "+s.set+" / "+s.sets+" · 다음은 "+s.e.of.name:"세트 "+s.set+" / "+s.sets)+(s.drop?" · 드롭세트":"");

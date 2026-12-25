@@ -269,6 +269,7 @@ details.slog summary b{color:var(--ink)}
 .sl-prev.dim b{color:var(--dim)}
 .sl-prev.tm{text-align:center;margin:4px 0 2px;font-size:13px;color:var(--mute)}
 .sl-prev.tm b{color:var(--ink)}
+.sl-prev.tm.ref{color:var(--dim)}
 #tm-slog{margin-top:10px;display:flex;flex-direction:column;align-items:center}
 #tm-slog .sl-row{justify-content:center}
 .tm-left{display:flex;align-items:center;gap:8px;min-width:0}
@@ -795,7 +796,7 @@ function tagsFor(day,round){
   const d=D.back&&D.back[day]; if(!d||d.rest||round==null) return (TAGC[k]={});
   return (TAGC[k]=sTags(day,round,allEx(d).map(e=>e.name)));
 }
-/* 2026-12-14 14일 루틴 — 지난번은 일차와 상관없이 같은 이름 + 같은 꼬리표(그립 · FST-7)의 가장 최근 기록(사용자 2026-12-13).
+/* (2026-12-26부터 지난번은 같은 요일만 — 아래 sFind. 꼬리표 규칙은 그대로) 2026-12-14 14일 루틴 — 지난번은 일차와 상관없이 같은 이름 + 같은 꼬리표(그립 · FST-7)의 가장 최근 기록(사용자 2026-12-13).
    14일 시작(D.progStart) 전 기록은 v22 일차 · 사이클이라 꼬리표를 지금 시트로 다시 셀 수 없다 — 빌드가 세트기록.csv에서
    굳혀 실은 D.oldTags['v22 일차|사이클'][이름]을 쓴다(날짜는 안 싣는다 — csv는 공개 저장소에 안 올림). v22는 교대 없는 FST-7에 꼬리표를 안 붙였다 — 14일에 일반 ↔ FST-7이 둘 다인
    이름(D.dual)은 6세트 이상이면 FST-7로 본다. 비교는 '양손' · 괄호 · 가운뎃점을 뺀 글자로(v22 '오버 넓게 · 양손' = '오버 넓게') */
@@ -821,11 +822,18 @@ function sWarm(day,date){
 }
 const sE1 = L => { let m=null; L.forEach(x=>{ const w=parseFloat(x.w), r=parseInt(x.r,10);
   if(/^\s*\d+(\.\d+)?\s*$/.test(x.w||"")&&w>0&&r>0){ const v=w*(1+r/30); if(m==null||v>m) m=v; } }); return m; };
-function sHist(day,name,date,k){
+/* 2026-12-26 사용자 "같은 요일끼리만 비교 · 저번 기록은 기본 참고용으로만" —
+   지난번 = 이번 루틴(D.progStart부터) + 같은 요일(1 · 8 · 15일차 = 월) + 같은 이름 + 같은 꼬리표.
+   참고(sRef) = 그 밖(다른 요일 · 옛 루틴)의 같은 이름 + 같은 꼬리표 중 가장 최근 하나 — 흐리게, 늘고 줄고는 안 따진다.
+   요일은 달력이 아니라 기록한 요일 루틴(x.day)이다 — 하루 밀려서 해도 그 루틴 기록끼리 */
+const wdIx = d => (Number(d)-1)%7;
+const wdNm = d => "월화수목금토일"[wdIx(d)]||"";
+function sFind(day,name,date,k,ref){
   const c=cycDayOf(date), cur=tagKey(c?(tagsFor(day,c.round)[name]||""):""), out=[];
   const al=D.histAlias&&D.histAlias[name];   /* 2026-12-19 v24 — 이름이 바뀐 종목은 옛 이름 + 옛 꼬리표 기록도 */
   Object.keys(SETS).filter(d=>d<date).sort().reverse().some(d=>{
-    const x=SETS[d], has=L=>L.some(y=>Object.keys(y).length);
+    const x=SETS[d], has=L=>L.some(y=>Object.keys(y).length), same=!isOldD(d)&&wdIx(x.day)===wdIx(day);
+    if(same===!!ref) return false;
     let L=(x.ex&&x.ex[name])||[], nm=name, want=cur;
     if(!has(L)&&al){ L=(x.ex&&x.ex[al[0]])||[]; nm=al[0]; want=tagKey(al[1]); }
     if(!has(L)) return false;
@@ -833,13 +841,18 @@ function sHist(day,name,date,k){
     out.push({date:d, round:x.round, dl:!!x.dl, day:String(x.day), old:isOldD(d), sets:L, e1:sE1(L)}); return out.length>=k; });
   return out;
 }
+const sHist = (day,name,date,k) => sFind(day,name,date,k,false);
+const sRef = (day,name,date) => sFind(day,name,date,1,true)[0]||null;
+const sMD = d => +d.slice(5,7)+"/"+ +d.slice(8);
+const refLab = h => `${sMD(h.date)} · ${h.old?"옛 루틴":wdNm(h.day)+"요일"}`;
 const sCellTxt = x => !x||!Object.keys(x).length ? "·" : x.r ? `${x.w||"?"}×${x.r}${x.ok?"✓":""}` : x.ok ? `${x.w||"?"}×목표✓` : `${x.w||"?"}×?`;
 function sHistHTML(day,name,date){
-  const H=sHist(day,name,date,2), tag=(()=>{ const c=cycDayOf(date); return c?(tagsFor(day,c.round)[name]||""):""; })();
-  if(!H.length) return `<div class="sl-prev dim">지난번 기록 없음${tag?` — ${esc(tag)} 차례는 이번이 처음`:""}</div>`;
-  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${+h.date.slice(5,7)}/${+h.date.slice(8)} · ${h.old?eraOf(h.date)+" ":""}${h.round===0?"시작 전날":(h.round||"?")+"사이클"+(h.dl?" 뒤 디로드":"")}${h.old?` · ${esc(h.day)}일차`:h.day!==String(day)?` · ${esc(DLW(h.day))}`:""})</span> ${
+  const H=sHist(day,name,date,2), R=sRef(day,name,date), tag=(()=>{ const c=cycDayOf(date); return c?(tagsFor(day,c.round)[name]||""):""; })();
+  const line=(h,lab,cls)=>`<div class="sl-prev${cls}"><b>${lab}</b> <span>(${sMD(h.date)} · ${wdNm(h.day)}요일${h.dl?" · 디로드":""})</span> ${
     h.sets.map(sCellTxt).map(esc).join(" · ")}${h.e1?` · 1RM ${h.e1.toFixed(1)}`:""}</div>`;
-  return line(H[0],"지난번","")+(H[1]?line(H[1],"지지난번"," dim"):"");
+  return (H.length?line(H[0],"지난번","")+(H[1]?line(H[1],"지지난번"," dim"):"")
+      :`<div class="sl-prev dim">${wdNm(day)}요일 기록 없음${tag?` (${esc(tag)})`:""} — 이번이 첫 기록</div>`)+
+    (R?`<div class="sl-prev dim"><b>참고</b> <span>(${refLab(R)})</span> ${R.sets.map(sCellTxt).map(esc).join(" · ")}</div>`:"");
 }
 function sRowsOf(d){ const x=SETS[d], out=[]; if(!x) return out;
   const tg=isOldD(d)?((D.oldTags&&D.oldTags[oldKey(d,x)])||{}):sTags(x.day,x.round,Object.keys(x.ex));
@@ -2643,8 +2656,11 @@ function tmSlog(s){
   const el=document.getElementById("tm-slog");
   const on = TM.date&&s.e&&s.p!=="prep"&&!s.ramp&&!s.wu&&!s.wt&&!s.e.of;
   const key = on ? s.e.name+"|"+s.set+"|"+JSON.stringify(sGet(TM.date,s.e.name)[s.set-1]||{}) : "";
-  const H = on ? sHist(TM.tab,s.e.name,TM.date,1)[0] : null, hx = H ? H.sets[s.set-1] : null;
-  const prev = on ? `<div class="sl-prev tm">${H?`지난번 ${s.set}세트: <b>${esc(sCellTxt(hx))}</b> <span>(${+H.date.slice(5,7)}/${+H.date.slice(8)})</span>`:"지난번 기록 없음"}</div>` : "";
+  const H = on ? sHist(TM.tab,s.e.name,TM.date,1)[0] : null, R = on&&!H ? sRef(TM.tab,s.e.name,TM.date) : null, hx = (H||R||{sets:[]}).sets[s.set-1];
+  /* 같은 요일 기록이 있으면 지난번, 없을 때만 참고(다른 요일 · 옛 루틴)를 흐리게 */
+  const prev = on ? (H?`<div class="sl-prev tm">지난번 ${s.set}세트: <b>${esc(sCellTxt(hx))}</b> <span>(${sMD(H.date)} · ${wdNm(H.day)}요일)</span></div>`
+    :R?`<div class="sl-prev tm ref">참고 ${s.set}세트: ${esc(sCellTxt(hx))} <span>(${refLab(R)})</span></div>`
+    :`<div class="sl-prev tm">지난번 기록 없음</div>`) : "";
   if(el.dataset.k===key) return;
   const a=document.activeElement; if(a&&el.contains(a)&&a.tagName==="INPUT") return;
   el.dataset.k=key;

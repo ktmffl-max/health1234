@@ -26,6 +26,9 @@ csv는 그대로(실제로 한 날 · 일차 · 이름 그대로).
 2026-12-21 사용자("스트렝스주는 스트렝스 월 이렇게"): 스트렝스 A ~ D → 스트렝스 월 ~ 목 · show --day 스트렝스월(옛 A ~ D도 받음).
 2026-12-21 오후 사용자 B안("B로 가고"): 스트렝스 탭이 요일 시트에 합쳐졌다 — 보기 표도 다시 월요일 ~ 일요일만
 (스트렝스 주 '(3회)' 줄은 그 요일 시트 본래 이름 바로 뒤 · 12/19와 같은 꼴). show --day 스트렝스월 = 월요일.
+2026-12-26 사용자("같은 요일끼리만 비교 · 저번에 기록된 것들은 기본 참고용으로만"): 요일 시트의 비교는 이번 루틴(START부터)의
+같은 요일 + 같은 이름 + 같은 꼬리표만. 다른 요일 · 옛 루틴 기록은 맨 위 '참고' 한 줄(가장 최근 · 비교 안 함).
+옛 루틴 기록 전부는 '옛 루틴 기록' 시트에 그대로(앱 sFind와 같은 기준).
 """
 import argparse
 import csv
@@ -193,7 +196,7 @@ def disp_day(r):
 
 START = "2026-12-17"   # v24 첫 기록일(2026-12-19 · 12/14 ~ 16은 v23 1 ~ 3일차) — 앱 D.progStart가 있으면 그 값
 V23 = "2026-12-13"     # v23 첫 기록일 — 그 전은 v22 · 앱 D.v23Start가 있으면 그 값
-GONE = "v24에 없는 종목"
+GONE = "옛 루틴 기록"   # 2026-12-26 — v24 시작 전 기록 전부(전에는 v24에 없는 종목만)
 WDS = "월화수목금토일"
 
 
@@ -375,8 +378,8 @@ def sheet_day(ws, day, bl):
     N = max([b["n"] for b in bl] + [1])
     dd = " · ".join(f"3주 {WDS[(int(x) - 1) % 7]}" if _lab_long(x).startswith("스트렝스") else _lab_long(x)
                     for x in _wd_days(day))
-    ws["A1"] = (f"{_lab_txt(day)}({dd}) 세트 기록" if day != GONE else "지금 v24에 없는 종목 — 옛 판(v22 · v23) 기록") + \
-        " — 앱 카드 순서 — 세션을 열 때마다 자동으로 새로 쓴다(직접 고치지 말 것) · 일차와 상관없이 같은 이름 · 같은 그립 · 같은 방식(FST-7)끼리 비교 · 사이클 'v23·1' · 'v22·4' = 옛 판 기록 · 진전 기준 = 추정 1RM"
+    ws["A1"] = (f"{_lab_txt(day)}({dd}) 세트 기록" if day != GONE else "옛 루틴(v22 · v23) 기록 — 참고용") + \
+        " — 앱 카드 순서 — 세션을 열 때마다 자동으로 새로 쓴다(직접 고치지 말 것) · " + ("같은 요일 · 같은 이름" if day != GONE else "같은 이름") + " · 같은 그립 · 같은 방식(FST-7)끼리 비교 · 사이클 'v23·1' · 'v22·4' = 옛 판 기록 · 진전 기준 = 추정 1RM"
     ws["A1"].font = Font(bold=True, size=11)
     head = ["날짜", "사이클"] + [f"{k}세트" for k in range(1, N + 1)] + \
            ["추정1RM", "±1RM", "최고무게", "±무게", "총횟수", "±횟수", "볼륨", "±볼륨"]
@@ -391,9 +394,7 @@ def sheet_day(ws, day, bl):
     r = 3
     for b in bl:
         grip = f"   ‹{b['grip']}› — 같은 그립 · 방식끼리 비교" if b["grip"] else ""
-        other = [d for d in b["days"] if d != str(day)]
-        also = f"   (같은 표가 {' · '.join(_lab_txt(x) for x in other)}에도)" if other else ""
-        ws.cell(r, 1, f"{b['base']}{grip}{also}").font = Font(bold=True, size=12)
+        ws.cell(r, 1, f"{b['base']}{grip}").font = Font(bold=True, size=12)
         for c in range(1, ncol + 1):
             ws.cell(r, c).fill = T_FILL
         r += 1
@@ -401,6 +402,15 @@ def sheet_day(ws, day, bl):
             x = ws.cell(r, c, h)
             x.font, x.fill, x.alignment, x.border = Font(bold=True, color="555B66"), H_FILL, center, box
         r += 1
+        if b["ref"]:   # 참고 한 줄 — 흐리게 · 비교 없음
+            q = b["ref"]
+            for c, v in [(1, q["dt"]), (2, "참고")] + [(2 + k, _cell(x)) for k, x in q["sets"].items()] + \
+                    [(3 + N, f"← {q['why']}" + ("" if b["sess"] else f" · {_lab_txt(day)} 첫 기록은 다음 운동부터"))]:
+                x = ws.cell(r, c, v)
+                x.font = MUTE
+                if c < 3 + N:
+                    x.alignment = center
+            r += 1
         for s in b["sess"]:
             ws.cell(r, 1, s["dt"]).alignment = center
             ws.cell(r, 2, int(s["cyc"]) if str(s["cyc"]).isdigit() else s["cyc"]).alignment = center
@@ -444,7 +454,7 @@ def sheet_day(ws, day, bl):
             r += 1
         r += 1
     # 핀 무게('25 + 핀 + 1×12✓')처럼 긴 칸이 잘리지 않게 내용 폭에 맞춘다(한글 두 칸)
-    sw = max([10] + [_w(_cell(x)) + 2 for b in bl for s in b["sess"] for x in s["sets"].values()])
+    sw = max([10] + [_w(_cell(x)) + 2 for b in bl for s in b["sess"] + ([b["ref"]] if b["ref"] else []) for x in s["sets"].values()])
     ww = max([8] + [_w(s["wtxt"]) + 2 for b in bl for s in b["sess"]])
     widths = [11, 7] + [sw] * N + [9, 8, 9, ww, 8, 7, 9, 8]
     for i, w in enumerate(widths, 1):
@@ -467,7 +477,7 @@ def charts(wb, bl):
     ds.sheet_state = "hidden"
     BLUE = "2A78D6"
     use = [b for b in bl if len(b["sess"]) >= 2]
-    gs["A1"] = ("종목별 흐름 — 추정 1RM(핀 무게 종목은 총횟수) · 같은 이름 · 같은 그립 · 같은 방식끼리(일차 무관 · 옛 판 v22 · v23 포함) · "
+    gs["A1"] = ("종목별 흐름 — 추정 1RM(핀 무게 종목은 총횟수) · 같은 요일 · 같은 이름 · 같은 그립 · 같은 방식끼리(옛 루틴은 따로 · 뒤쪽) · "
                 f"두 번 이상 기록된 {len(use)}개" + (f" (한 번뿐인 {len(bl) - len(use)}개는 다음 기록부터)" if len(bl) > len(use) else ""))
     gs["A1"].font = Font(bold=True, size=11)
     if not use:
@@ -569,70 +579,95 @@ def _diff(a, b):
     return None if a is None or b is None else a - b
 
 
+def _calc(ss):
+    """세션 목록[(날짜, 사이클 글자, 꼬리표, 세트들)] → 계산값 목록. 바로 앞 세션과의 차이까지"""
+    out, prev = [], None
+    for d, cyc, tag, sets in ss:
+        ws = [_num(x["무게"]) for x in sets.values()]
+        top = max([x for x in ws if x is not None], default=None)
+        reps = [int(x["횟수"]) for x in sets.values() if x["횟수"].isdigit()]
+        tot = sum(reps) if reps else None
+        vol = sum((_num(x["무게"]) or 0) * int(x["횟수"]) for x in sets.values()
+                  if _num(x["무게"]) is not None and x["횟수"].isdigit()) or None
+        # 핀 · 손목 단계처럼 숫자가 아닌 무게 — 첫 세트 글자 그대로 비교한다
+        raw = next((x["무게"] for x in sets.values() if x["무게"]), "")
+        # 추정 1RM(Epley) — 그날 가장 좋은 세트. 무게와 횟수를 숫자 하나로: 강해졌으면 오른다
+        e1 = max(((_num(x["무게"]) or 0) * (1 + int(x["횟수"]) / 30) for x in sets.values()
+                  if _num(x["무게"]) and x["횟수"].isdigit()), default=None)
+        dt = f"{int(d[5:7])}/{int(d[8:])}"
+        try:
+            dt += f"({DOW[datetime.date.fromisoformat(d).weekday()]})"
+        except ValueError:
+            pass
+        s = {"d": d, "dt": dt, "cyc": cyc or "-", "sets": sets, "top": top, "tot": tot, "vol": vol,
+             "raw": raw, "e1": e1, "first": prev is None, "wtxt": "", "tag": tag,
+             "d_e1": None, "d_top": None, "d_tot": None, "d_vol": None}
+        if prev:
+            s["d_e1"] = _diff(round(e1, 1) if e1 else None, round(prev["e1"], 1) if prev["e1"] else None)
+            s["d_top"], s["d_tot"], s["d_vol"] = _diff(top, prev["top"]), _diff(tot, prev["tot"]), _diff(vol, prev["vol"])
+            if s["d_top"] is None and raw != prev["raw"]:
+                s["wtxt"] = f"{prev['raw'] or '?'} → {raw or '?'}"
+        out.append(s)
+        prev = s
+    return out
+
+
+def _summary(out):
+    if len(out) < 2:
+        return ""
+    first, last = out[0], out[-1]
+    if first["e1"] and last["e1"]:
+        return (f"→ 첫 기록 대비 추정 1RM {first['e1']:.1f} → {last['e1']:.1f} "
+                f"({(last['e1'] / first['e1'] - 1) * 100:+.1f}%) · {len(out)}회")
+    if first["top"] is not None and last["top"] is not None:
+        vv = f" · 볼륨 {(last['vol'] / first['vol'] - 1) * 100:+.0f}%" if first["vol"] and last["vol"] else ""
+        return f"→ 첫 기록 대비 최고 무게 {_arrow(last['top'], first['top'], 'kg')}{vv} ({len(out)}회)"
+    return ""
+
+
 def blocks(rows):
-    """종목(이름 + 그립 · 방식 꼬리표)마다 세션 목록과 계산값 — 터미널 표와 엑셀 표가 같이 쓴다.
-    2026-12-14 14일 루틴: 일차와 상관없이 같은 이름 + 같은 꼬리표(앱 지난번과 같은 기준). v22 기록(14일 시작 전)은
-    일차 · 사이클 번호가 달라 사이클 칸에 'v22·4'. v22는 교대 없는 FST-7에 꼬리표가 없었다 — 14일에 일반 ↔ FST-7이
+    """종목 묶음마다 세션 목록과 계산값 — 터미널 표와 엑셀 표가 같이 쓴다.
+    2026-12-26: 요일 묶음 = 이번 루틴의 (요일 · 이름 · 꼬리표) + ref(그 밖의 가장 최근 기록 하나 · 비교 안 함 · 없으면 None).
+    같은 요일 기록이 아직 없어도 참고가 있으면 sess가 빈 묶음으로 나온다. 옛 루틴 기록은 (이름 · 꼬리표)로 묶어 GONE 시트에.
+    옛 기록은 일차 · 사이클 번호가 달라 사이클 칸에 'v22·4'. v22는 교대 없는 FST-7에 꼬리표가 없었다 — 일반 ↔ FST-7이
     둘 다인 이름(앱 D.dual)은 그날 6세트 이상이면 FST-7로 본다. 꼬리표 비교는 '양손' · 괄호 · 가운뎃점을 뺀 글자로"""
     rows = _fill_reps(rows)
     st, dual = _start(), _dual()
     sess = OrderedDict()
     for r in sorted(rows, key=lambda r: (r["날짜"], int(r["세트"] or 0))):
         base, _, tag = r["종목"].partition(" [")
-        sess.setdefault((r["날짜"], r["사이클"], base, tag.rstrip("]")), {})[int(r["세트"] or 0)] = r
+        sess.setdefault((r["날짜"], r["사이클"], r["일차"], base, tag.rstrip("]")), {})[int(r["세트"] or 0)] = r
     # 2026-12-19 v24 — 이름이 바뀐 종목(앱 D.histAlias: 새 이름 ← 옛 이름 + 옛 꼬리표)은 옛 기록을 새 이름 표로
     alias = {(o, _tagkey(t)): n for n, (o, t) in (_app_data().get("histAlias") or {}).items()}
-    by_ex = OrderedDict()
-    for (d, cyc, base, tag), sets in sess.items():
+    by_ex = OrderedDict()   # (이름, 꼬리표) → [(요일 | None = 옛 루틴, 세션)] 날짜순
+    for (d, cyc, day, base, tag), sets in sess.items():
         if d < st and base in dual and "FST-7" not in tag and len(sets) >= 6:
             tag = f"{tag} · FST-7" if tag else "FST-7"
         if (base, _tagkey(tag)) in alias:
             base, tag = alias[(base, _tagkey(tag))], ""
+        wd = None if d < st else _wd(day)
         cyc = f"{_era(d)}·{cyc}" if d < st and cyc else cyc
-        by_ex.setdefault((base, _tagkey(tag)), []).append((d, cyc, tag, sets))
-    for (base, key), ss in sorted(by_ex.items()):
-        out, prev = [], None
-        for d, cyc, tag, sets in ss:
-            ws = [_num(x["무게"]) for x in sets.values()]
-            top = max([x for x in ws if x is not None], default=None)
-            reps = [int(x["횟수"]) for x in sets.values() if x["횟수"].isdigit()]
-            tot = sum(reps) if reps else None
-            vol = sum((_num(x["무게"]) or 0) * int(x["횟수"]) for x in sets.values()
-                      if _num(x["무게"]) is not None and x["횟수"].isdigit()) or None
-            # 핀 · 손목 단계처럼 숫자가 아닌 무게 — 첫 세트 글자 그대로 비교한다
-            raw = next((x["무게"] for x in sets.values() if x["무게"]), "")
-            # 추정 1RM(Epley) — 그날 가장 좋은 세트. 무게와 횟수를 숫자 하나로: 강해졌으면 오른다
-            e1 = max(((_num(x["무게"]) or 0) * (1 + int(x["횟수"]) / 30) for x in sets.values()
-                      if _num(x["무게"]) and x["횟수"].isdigit()), default=None)
-            dt = f"{int(d[5:7])}/{int(d[8:])}"
-            try:
-                dt += f"({DOW[datetime.date.fromisoformat(d).weekday()]})"
-            except ValueError:
-                pass
-            s = {"d": d, "dt": dt, "cyc": cyc or "-", "sets": sets, "top": top, "tot": tot, "vol": vol,
-                 "raw": raw, "e1": e1, "first": prev is None, "wtxt": "", "tag": tag,
-                 "d_e1": None, "d_top": None, "d_tot": None, "d_vol": None}
-            if prev:
-                s["d_e1"] = _diff(round(e1, 1) if e1 else None, round(prev["e1"], 1) if prev["e1"] else None)
-                s["d_top"], s["d_tot"], s["d_vol"] = _diff(top, prev["top"]), _diff(tot, prev["tot"]), _diff(vol, prev["vol"])
-                if s["d_top"] is None and raw != prev["raw"]:
-                    s["wtxt"] = f"{prev['raw'] or '?'} → {raw or '?'}"
-            out.append(s)
-            prev = s
-        first, last = out[0], out[-1]
-        summary = ""
-        if len(out) > 1 and first["e1"] and last["e1"]:
-            summary = (f"→ 첫 기록 대비 추정 1RM {first['e1']:.1f} → {last['e1']:.1f} "
-                       f"({(last['e1'] / first['e1'] - 1) * 100:+.1f}%) · {len(out)}회")
-        elif len(out) > 1 and first["top"] is not None and last["top"] is not None:
-            vv = f" · 볼륨 {(last['vol'] / first['vol'] - 1) * 100:+.0f}%" if first["vol"] and last["vol"] else ""
-            summary = f"→ 첫 기록 대비 최고 무게 {_arrow(last['top'], first['top'], 'kg')}{vv} ({len(out)}회)"
-        b = {"ex": base + (f" [{last['tag']}]" if last["tag"] else ""), "base": base, "grip": last["tag"],
-             "n": max(max(x["sets"]) for x in out), "sess": out, "summary": summary}
-        b["days"] = block_days(b)
-        b["day"] = b["days"][0] if b["days"] else GONE
-        b["dlabel"] = " · ".join(_lab_txt(x) for x in b["days"]) if b["days"] else GONE
-        yield b
+        by_ex.setdefault((base, _tagkey(tag)), []).append((wd, (d, cyc, tag, sets)))
+
+    def make(base, wd, ss, ref):
+        out = _calc(ss)
+        tag = (out[-1] if out else ref)["tag"]
+        return {"ex": base + (f" [{tag}]" if tag else ""), "base": base, "grip": tag, "ref": ref, "sess": out,
+                "n": max(max(x["sets"]) for x in out + ([ref] if ref else [])), "summary": _summary(out),
+                "days": [wd] if wd else [], "day": wd or GONE, "dlabel": _lab_txt(wd) if wd else "옛 루틴"}
+
+    for (base, key), L in sorted(by_ex.items()):
+        wds = set(block_days({"base": base, "grip": L[-1][1][2]})) | {w for w, _ in L if w}
+        for wd in sorted(wds, key=_ord):
+            rest = [(w, s) for w, s in L if w != wd]
+            ref = None
+            if rest:
+                w, s = rest[-1]
+                ref = dict(_calc([s])[0], why=_lab_txt(w) if w else "옛 루틴")
+            yield make(base, wd, [s for w, s in L if w == wd], ref)
+        old = [s for w, s in L if w is None]
+        if old:
+            yield make(base, None, old, None)
 
 
 def _min(t):
@@ -693,7 +728,7 @@ def cmd_time(a):
 
 
 def cmd_show(a):
-    """--day N(일차 1~21) · --day 월 · --day 스트렝스월 = 그 날에 있는 종목의 기록 전부(일차와 상관없이 이름 + 꼬리표 · 옛 판 포함)"""
+    """--day N(일차 1~21) · --day 월 · --day 스트렝스월 = 그 요일 기록끼리(이름 + 꼬리표) + 참고 한 줄(다른 요일 · 옛 루틴의 가장 최근)"""
     allrows = load()
     rows = [r for r in allrows if not a.ex or a.ex in r["종목"]]
     bl = list(blocks(rows))
@@ -711,7 +746,7 @@ def cmd_show(a):
                 print("  " + _sess_line(x))
     for b in bl:
         n = b["n"]
-        cw = max([6] + [_w(_cell(x)) for s in b["sess"] for x in s["sets"].values()])
+        cw = max([6] + [_w(_cell(x)) for s in b["sess"] + ([b["ref"]] if b["ref"] else []) for x in s["sets"].values()])
         head = (_pad("날짜", 10) + _pad("사이클", 7) + "│ " + " ".join(_pad(f"{k}세트", cw) for k in range(1, n + 1))
                 + " │ " + _pad("추정1RM", 8, True) + _pad("최고", 6, True) + _pad("총횟수", 8, True)
                 + _pad("볼륨", 8, True) + " │ 지난번 대비")
@@ -719,6 +754,11 @@ def cmd_show(a):
         print(f"■ {b['dlabel']} · {b['base']}" + (f"  ‹{b['grip']}› — 같은 그립 · 방식끼리 비교" if b["grip"] else ""))
         print("  " + head)
         print("  " + "─" * _w(head))
+        if b["ref"]:
+            q = b["ref"]
+            print("  " + _pad(q["dt"], 10) + _pad("참고", 7) + "│ "
+                  + " ".join(_pad(_cell(q["sets"][k]) if k in q["sets"] else "·", cw) for k in range(1, n + 1))
+                  + f" │ ← {q['why']}(비교 안 함)")
         prev = None
         for s in b["sess"]:
             cells = " ".join(_pad(_cell(s["sets"][k]) if k in s["sets"] else "·", cw) for k in range(1, n + 1))

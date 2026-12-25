@@ -199,18 +199,36 @@ details p{margin:7px 0 0;font-size:12.5px;color:var(--mute);line-height:1.6}
 .tm-ss{margin:-6px 0 14px;padding:9px 12px 10px;border:1.5px solid var(--mp);border-radius:14px;max-width:100%;
   font-size:13px;line-height:1.45}
 .tm-ss .hd{font-size:13.5px;font-weight:800;color:var(--mp)}
-.tm-ss .ch{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px 6px;margin-top:7px}
-.tm-ss .ch span{padding:3px 9px;border-radius:10px;background:var(--surface);color:var(--mute);font-weight:700;
-  border:1.5px solid transparent}
-.tm-ss .ch span.on{background:var(--mp);color:#fff}
-.tm-ss .ch span.nx{border-color:var(--mp);color:var(--ink)}
-.tm-ss .ch span.off{opacity:.38;text-decoration:line-through}
-.tm-ss .ch i{font-style:normal;margin-left:4px;opacity:.75;font-variant-numeric:tabular-nums}
-.tm-ss .ar{color:var(--mp);font-weight:800}
+/* 2026-12-26 한 줄에 한 종목 · 오른쪽에 무게 × 횟수 크게(사용자 "몇 kg으로 몇 번인지 안 나와서 불편") */
+.tm-ss .ch{display:flex;flex-direction:column;gap:5px;margin-top:7px}
+.tm-ss .rw{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:var(--surface);
+  color:var(--ink);border:1.5px solid transparent;text-align:left}
+.tm-ss .rw.on{background:var(--mp);color:#fff}
+.tm-ss .rw.nx{border-color:var(--mp)}
+.tm-ss .rw.off{opacity:.38;text-decoration:line-through}
+.tm-ss .nm{flex:1;min-width:0;font-weight:700;line-height:1.3;word-break:keep-all}
+.tm-ss .nm i{font-style:normal;margin-left:4px;opacity:.75;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tm-ss .nm em{font-style:normal;font-size:11px;font-weight:800;margin-right:5px;opacity:.85}
+.tm-ss .rw.nx .nm em{color:var(--mp);opacity:1}
+.tm-ss .nm small{display:block;font-size:12px;font-weight:700;color:var(--bp)}
+.tm-ss .rw.on .nm small{color:inherit}
+.tm-wr{font-weight:800;font-size:19px;line-height:1.25;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tm-wr .tm-w{border-bottom:1px dotted currentColor;cursor:pointer}
+.tm-wr .w-input{width:84px;font-size:16px;padding:3px 6px}
+.tm-ss .tm-wr{flex:none;text-align:right;white-space:nowrap}
+.tm-ss .tm-wr.md{font-size:17px}
+.tm-ss .tm-wr.lg{font-size:14px;max-width:52%;white-space:normal;word-break:keep-all}
+#tm-meta .tm-wr{display:block;margin-top:3px;font-size:27px;color:var(--ink)}
+#tm-meta .tm-wr.lg{font-size:18px}
 .tm-ss .msg{margin-top:7px;font-size:14px;font-weight:800;color:var(--ink)}
 .tm-ss .msg b{color:var(--mp)}
 /* 칸이 떠 있으면 다이얼을 그만큼 줄여 아래 기록 칸이 화면 밖으로 밀리지 않게 */
-.tm-body:has(.tm-ss) .tm-dial{width:min(64vw,250px,26vh)}
+.tm-body:has(.tm-ss) .tm-dial{width:min(44vw,180px,20vh);border-width:6px}
+.tm-body:has(.tm-ss) .tm-dial b{font-size:44px}
+.tm-body:has(.tm-ss) #tm-set{margin-top:8px}
+.tm-body:has(.tm-ss) #tm-meta{margin-bottom:12px}
+.tm-body:has(.tm-ss) #tm-wk,.tm-body:has(.tm-ss) #tm-rec,.tm-body:has(.tm-ss) #tm-slog{margin-top:6px}
+.tm-body:has(.tm-ss) #tm-rec:empty{min-height:0}
 /* 세트 기록 (2026-11-13) */
 details.slog{margin:8px 0 0;border-top:1px dashed var(--line);padding-top:6px}
 details.slog summary{font-size:12px;font-weight:700;color:var(--mute);cursor:pointer}
@@ -1245,7 +1263,7 @@ function micGo(key,dir,tmEl){
   const nx=micStep(e.mic, OV.ex[key]?OV.ex[key].w:e.w, dir); if(!nx) return;
   if(!nx.wrap){ setExW(key,nx.w); render(); if(TM) tmPaint(); return; }
   /* 타이머에서는 위 무게 칸에서 바로 고친다 — 뒤 화면의 카드는 가려져 있다 */
-  if(tmEl) return editEx(tmEl,key,()=>{ tmEl.innerHTML=""; tmPaint(); },nx.w,nx.say);
+  if(tmEl) return editEx(tmEl,key,()=>{ tmEl.innerHTML=""; document.getElementById("tm-ss").dataset.h=""; tmPaint(); },nx.w,nx.say);
   const el=[...document.querySelectorAll("[data-exkey]")].find(x=>x.dataset.exkey===key);
   if(el) editEx(el,key,null,nx.w,nx.say);
 }
@@ -2416,11 +2434,19 @@ function tmMeta(e){
   const w=`<span class="tm-w${ov?" edited":""}" data-tmw="${escAttr(key)}">${esc(tmW(e))}</span>`;
   return [esc(e.mg), w, e.r?esc(e.r)+(/초$/.test(e.r)?"":"회"):""].filter(Boolean).join(" · ");
 }
+/* 2026-12-26 무게 × 횟수 크게 — 초록 칸의 줄과 혼자 하는 종목 이름 아래가 같이 쓴다. 무게는 여기서도 눌러 고친다.
+   예열 세트 중이면 본세트 무게 대신 예열 무게(50% × 6~8)를 적는다 — 크게 적은 숫자를 그대로 들게 되니까 */
+function tmWR(e,wu){
+  if(wu){ const x=wuT(e); return `<span class="tm-wr${x.length>13?" lg":""}">${esc(x)}</span>`; }
+  const key=tmKey(e), p=key.split("|"), w=tmW(e), rp=!e.r?"":String(e.r).replace(/^([\d~]+)(?=$|\s*\()/,"$1회");   /* "10~12 (좌우)" → "10~12회 (좌우)" · "한계" · "초"는 그대로 */
+  const ov = p[0]==="lift" ? OV.lifts[p[1]] : OV.ex[p.slice(1).join("|")];
+  return `<span class="tm-wr${(w+rp).length>13?" lg":(w+rp).length>8?" md":""}"><span class="tm-w${ov?" edited":""}" data-tmw="${escAttr(key)}">${esc(w)}</span>${rp?" × "+esc(rp):""}</span>`;
+}
 function tmEditW(el){
   const p=el.dataset.tmw.split("|");
   /* 입력칸을 먼저 걷어내고 다시 그린다 — 그냥 tmPaint를 부르면
      아래 tmSet이 '아직 고치는 중'으로 보고 입력칸을 그대로 둔다 */
-  const after=()=>{ el.innerHTML=""; tmPaint(); };
+  const after=()=>{ el.innerHTML=""; document.getElementById("tm-ss").dataset.h=""; tmPaint(); };
   if(p[0]==="lift") editLift(el, p[1], after);
   else editEx(el, p.slice(1).join("|"), after);
 }
@@ -2440,10 +2466,16 @@ function tmSsHTML(){
   const nw=TM.st[j]||null, G=s.G;
   const kind=o=>o.m.length===2?"슈퍼세트":o.m.length===3?"트리플세트":"자이언트 세트("+o.m.length+"종목)";
   const nm=e=>esc(mode==="back"?exName(e):e.name);
+  const row=(e,c,n)=>{ const g=mode==="back"?gripOf(e):null;
+    return `<div class="rw ${c}"><span class="nm">${c==="on"?"<em>지금</em>":c==="nx"?"<em>다음</em>":""}${nm(e)}<i>×${n}</i>${
+      g?`<small>그립 · ${esc(g.t)}</small>`:""}${
+      s.p!=="work"&&nw&&nw.wu&&nw.e===e?`<small>예열 먼저 · ${esc(wuT(e))}</small>`:""}</span>${tmWR(e,c==="on"&&s.wu&&s.p==="work")}</div>`; };
   const chain=(o,on,nx,rd)=>`<div class="ch">`+o.m.map((e,k)=>
-    `<span class="${e===on?"on":e===nx?"nx":rd&&o.s[k]<rd?"off":""}">${nm(e)}<i>×${o.s[k]}</i></span>`).join('<b class="ar">→</b>')+`</div>`;
+    row(e,e===on?"on":e===nx?"nx":rd&&o.s[k]<rd?"off":"",o.s[k])).join("")+`</div>`;
   if(s.p==="prep"||s.p!=="work"&&!(nw&&G&&nw.G===G)){
-    const o=nw&&nw.G; if(!o) return "";
+    const o=nw&&nw.G;
+    /* 혼자 하는 종목 앞 휴식 — 위 큰 이름은 방금 끝낸 종목이라, 다음 종목 무게 × 횟수를 여기 크게 */
+    if(!o) return s.p==="rest"&&nw&&nw.e!==s.e&&!nw.ramp&&!nw.wt ? `<div class="tm-ss"><div class="ch" style="margin-top:0">${row(nw.e,"nx",nw.sets)}</div></div>` : "";
     const t=Math.max.apply(null,o.m.slice(0,-1).map(e=>restAt(e,1)));
     return `<div class="tm-ss"><div class="hd">다음 ▸ ${kind(o)} · ${o.n}라운드</div>${chain(o,null,o.m[0],0)}`+
       `<div class="msg">세트마다 쉬지 않고 바로 다음 종목으로${t>0?` (전환 ${t}초)`:""}<br><b>자리 · 무게 지금 미리 챙기기</b></div></div>`;
@@ -2456,8 +2488,8 @@ function tmSsHTML(){
   else if(s.wu) msg=work?"예열 세트 — 본세트부터 번갈아":`예열 뒤 ▸ <b>${nm(s.e)}</b> 본세트 — 그다음부터 번갈아`;
   else if(!nxt) msg=work?"묶음 마지막 세트":"묶음 끝";
   else if(nxt.e===s.e) msg=work?`끝나면 휴식 → 다시 <b>${nm(s.e)}</b>`:`쉬고 다시 ▸ <b>${nm(s.e)}</b>`;
-  else if(nxt.set===s.set) msg=work?`이 세트 끝나면 쉬지 말고 바로 ▸ <b>${nm(nxt.e)}</b>${rt?` (전환 ${rt}초)`:""}`
-                                    :`바로 ▸ <b>${nm(nxt.e)}</b> — 쉬지 말고 이동`;
+  else if(nxt.set===s.set) msg=work?`끝나면 <b>쉬지 말고 바로 다음</b>${rt?` (전환 ${rt}초)`:""}`
+                                    :`<b>쉬지 말고 바로 다음으로 이동</b>`;
   else msg=work?`끝나면 휴식 ${rt<60?rt+"초":Math.floor(rt/60)+"분"+(rt%60?" "+rt%60+"초":"")} → 다시 ▸ <b>${nm(nxt.e)}</b>부터`:`쉬고 라운드 ${nxt.set} ▸ <b>${nm(nxt.e)}</b>부터`;
   return `<div class="tm-ss"><div class="hd">${kind(G)} · 라운드 ${rd} / ${G.n}</div>`+
     `${chain(G,work?s.e:null,nxt&&nxt.e!==s.e?nxt.e:(work?null:s.e),rd)}<div class="msg">${msg}</div></div>`;
@@ -2471,8 +2503,11 @@ function tmPaint(){
   /* 그립 회전 종목은 이름 아래에 이번 사이클 그립을 크게 — 타이머에서 나가지 않고 본다 */
   const gNow = mode==="back" ? gripOf(s.e) : null;
   document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
-  tmSet("tm-meta",tmMeta(s.e));
-  { const el=document.getElementById("tm-ss"), h=tmSsHTML(); if(el.dataset.h!==h){ el.innerHTML=h; el.dataset.h=h; } }
+  { const el=document.getElementById("tm-ss"), h=tmSsHTML(); if(el.dataset.h!==h&&!el.querySelector("input")){ el.innerHTML=h; el.dataset.h=h; }
+    /* 칸이 없으면(혼자 하는 종목) 이름 아래에 무게 × 횟수를 크게 · 칸이 있으면 부위만(무게는 칸에) */
+    const wuW=s.wu&&s.p==="work", inBox=h.includes(`data-tmw="${escAttr(tmKey(s.e))}"`);
+    tmSet("tm-meta", inBox ? esc(s.e.mg||"") : s.wt||s.ramp||h||nx&&nx.e!==s.e&&s.p==="rest" ? tmMeta(s.e)
+      : wuW ? tmMeta(s.e)+tmWR(s.e,true) : esc(s.e.mg||"")+tmWR(s.e)); }
   document.getElementById("tm-set").textContent=(s.wu?(s.wn>1?(s.p==="work"?"예열 "+s.wj+" / "+s.wn:"예열 뒤 휴식 · 다음은 "+(s.wj<s.wn?"예열 "+(s.wj+1):"1세트"))
                                                        :(s.p==="work"?"예열 세트":"예열 뒤 휴식 · 다음은 1세트"))+" · 본세트 "+s.sets
     :s.ramp?"램프 "+s.set+" / "+s.sets+" · 다음은 "+s.e.of.name:"세트 "+s.set+" / "+s.sets)+(s.drop?" · 드롭세트":"");
@@ -2991,7 +3026,7 @@ document.getElementById("tm").addEventListener("click",ev=>{
     setWk(mode+"|"+tab+"|"+n, TM.wk[n]); delete TM.wk[n]; render(); return tmPaint(); }
   const mb=ev.target.closest("[data-tmic],[data-tmicdn]");
   if(mb){ const up=mb.dataset.tmic!=null;
-    return micGo(up?mb.dataset.tmic:mb.dataset.tmicdn, up?1:-1, document.querySelector("#tm-meta [data-tmw]")); }
+    return micGo(up?mb.dataset.tmic:mb.dataset.tmicdn, up?1:-1, [...document.querySelectorAll("#tm-ss [data-tmw],#tm-meta [data-tmw]")].find(x=>x.dataset.tmw==="ex|"+(up?mb.dataset.tmic:mb.dataset.tmicdn))); }
   const lb=ev.target.closest("[data-tlogv]");
   if(lb){ const seg=lb.closest(".seg"), k=seg.dataset.tlogk, c=seg.dataset.tlogc, v=lb.dataset.tlogv;
     const cur=logVal(c,k), same = (v==="+"||v==="K") ? cur===v : v==="O" ? (cur!==""&&isDone(cur)&&(cur!=="+"||!/S$/.test(k))) : (cur!==""&&!isDone(cur));

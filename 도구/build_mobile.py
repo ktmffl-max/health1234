@@ -318,6 +318,13 @@ HIST_ALIAS = {
 MOVE = {}
 # 회전표에 없는(그립 고정) 자리인데 v22 기록은 그립 꼬리표가 붙어 있는 종목 — 이 꼬리표로 v22 같은 그립 기록과 잇는다(앱 sTags)
 FIXED_TAG = {}   # 2026-12-19 v24 — 고정 그립도 엑셀 사이클_그립회전 주기 1 줄로 적는다(v23 일차 꼬리표 표는 지움)
+# 2026-12-27 사용자 "버튼 누르면 따로 … 그때그때 상황마다 다르게" — 묶음(엑셀 슈퍼세트)을 앱 버튼으로 나눈다. 종목 이름 기준.
+# o = 묶음 안 순서 · ss = 나눴을 때 태그('' = 혼자) · tr = 짝으로 넘어가는 초 · lo = 한 라운드 뒤(또는 혼자) 쉬는 초
+SPLIT = {
+    "스미스 스탠딩 카프 레이즈": {"o": 0, "ss": "", "tr": 20, "lo": 45},
+    "인클라인 덤벨 스컬크러셔": {"o": 1, "ss": "B분리", "tr": 20, "lo": 60},
+    "프리쳐 컬 머신": {"o": 2, "ss": "B분리", "tr": 20, "lo": 60},
+}
 WU_DEFAULT = "{50%} × 6~8"   # 2026-11-15 사용자 — 앱이 늘 그 종목 지금 무게로 kg 계산(wuT)
 # 예열 1세트(2026-10-24 사용자) — 그날 첫 관절 · 늘어난 자세 · 이력 부위만. {(일차, 종목): 방법 | None(기본) | (글자, 세트 수)}
 # 2026-12-14 14일 일차로 옮김 — 같은 성격의 v22 날에서: 1 ← 1 · 2 ← 2 · 3 ← 3 · 6 ← 9(팔 A) · 8 ← 4 · 10 ← 6(팔 B) · 11 ← 10 · 12 ← 7
@@ -879,6 +886,11 @@ def parse_day(ws, wsf=None, strength=False):
             (current[1] if current else flat).append(item)
         r += 1
 
+    # 나누기 버튼 — 그날 세 종목이 한 태그로 묶여 있을 때만
+    spl = [e for e in flat + [e for _, g in groups for e in g] if is_back(ws) and e["name"] in SPLIT]
+    if len(spl) == len(SPLIT) and spl[0]["ss"] and len({e["ss"] for e in spl}) == 1:
+        for e in spl:
+            e["sp"] = dict(SPLIT[e["name"]])
     if pend:
         print(f"  [알림] {ws.title} 웜업 줄 {[w['of'] for w in pend]} — 뒤에 같은 이름 종목이 없어 버렸습니다.")
     day["groups"] = groups or None
@@ -2080,7 +2092,12 @@ details p{margin:7px 0 0;font-size:12.5px;color:var(--mute);line-height:1.6}
   color:var(--ink);border:1px solid var(--mute)}
 #tm-wk{margin-top:10px}
 /* 2026-12-25 슈퍼 · 트리플세트 묶음 칸(사용자 — 슈퍼세트인 줄 모르고 쉬다가 당황) — 목록의 '슈퍼세트' 글자와 같은 초록 */
-#tm-ss:empty{display:none}
+#tm-ss:empty,#tm-sp:empty{display:none}
+/* 2026-12-27 묶음 나누기 버튼 — 카드 · 타이머 같이 */
+.sp-go{display:block;width:100%;margin:8px 0;padding:10px 12px;border:1.5px dashed var(--mp);border-radius:12px;background:var(--surface);
+  color:var(--ink);font:inherit;font-size:13.5px;font-weight:700;line-height:1.4;text-align:center;word-break:keep-all;cursor:pointer}
+.sp-go b{color:var(--mp)}
+#tm-sp .sp-go{margin:-6px 0 10px;padding:8px 12px}
 .tm-ss{margin:-6px 0 14px;padding:9px 12px 10px;border:1.5px solid var(--mp);border-radius:14px;max-width:100%;
   font-size:13px;line-height:1.45}
 .tm-ss .hd{font-size:13.5px;font-weight:800;color:var(--mp)}
@@ -2337,6 +2354,7 @@ details.slog summary b{color:var(--ink)}
     <h3 id="tm-name"></h3>
     <p id="tm-meta"></p>
     <div id="tm-ss"></div>
+    <div id="tm-sp"></div>
     <div class="tm-dialwrap"><div class="tm-dial" id="tm-dial"><span id="tm-phase"></span><b id="tm-time">00:00</b></div
       ><button id="tm-min" aria-label="타이머는 돌려 둔 채 잠깐 나가기">&#8601; 나가기</button></div>
     <p id="tm-set"></p>
@@ -3096,6 +3114,7 @@ function exHTML(e,prefix,sets,timed){
       <div class="ex-p"><b class="num">${n} × ${esc(e.r)}</b><span class="num ex-w ${wEd?'edited':''}"${wAttr}>${esc(w)}</span></div></div>
     ${e.wk?`<div class="ex-go"><button class="tm-go" data-tm="${escAttr(e.name)}">&#9654; 타이머<b>${armWk(e,e.wk)}초${armWk(e,e.wk)!==e.wk?` (${gp&&gp.arm}${gp&&gp.arm==="원암"?" · 좌우":""})`:""} · 휴식 ${restLabel(e)}${e.drop?` · 드롭 +${e.drop}초`:""}</b></button><span class="tm-none wk-ed${OVT[key]?" edited":""}" data-wkkey="${escAttr(key)}">수행 ${e.wk}초 &#9998;</span></div>`
       :timed?`<div class="ex-go"><span class="tm-none">타이머 없음 — 엑셀 G·H열(수행 초 · 휴식 초)이 비어 있다</span></div>`:""}
+    ${e.sp&&e.sp.o===0&&mode==="back"?spBtn():""}
     ${rackHTML(e)}
     ${pctRampHTML(e,prefix,n)}
     ${micHTML(e,key,w)}
@@ -4424,7 +4443,7 @@ function tmSsHTML(){
       g?`<small>그립 · ${esc(g.t)}</small>`:""}${
       s.p!=="work"&&nw&&nw.wu&&nw.e===e?`<small>예열 먼저 · ${esc(wuT(e))}</small>`:""}</span>${tmWR(e,c==="on"&&s.wu&&s.p==="work")}</div>`; };
   const chain=(o,on,nx,rd)=>`<div class="ch">`+o.m.map((e,k)=>
-    row(e,e===on?"on":e===nx?"nx":rd&&o.s[k]<rd?"off":"",o.s[k])).join("")+`</div>`;
+    row(e,e===on?"on":e===nx?"nx":rd&&(o.q||o.s)[k]<rd?"off":"",o.s[k])).join("")+`</div>`;
   if(s.p==="prep"||s.p!=="work"&&!(nw&&G&&nw.G===G)){
     const o=nw&&nw.G;
     /* 혼자 하는 종목 앞 휴식 — 위 큰 이름은 방금 끝낸 종목이라, 다음 종목 무게 × 횟수를 여기 크게 */
@@ -4434,16 +4453,17 @@ function tmSsHTML(){
       `<div class="msg">세트마다 쉬지 않고 바로 다음 종목으로${t>0?` (전환 ${t}초)`:""}<br><b>자리 · 무게 지금 미리 챙기기</b></div></div>`;
   }
   if(!G) return "";
-  const work=s.p==="work", rd=work||!nw?s.set:nw.set, act=G.m.filter((e,k)=>G.s[k]>=rd);
+  const RD=x=>x.rd||x.set;                                     /* 버튼으로 다시 짠 뒤엔 라운드 ≠ 세트 번호 */
+  const work=s.p==="work", rd=work||!nw?RD(s):RD(nw), act=G.m.filter((e,k)=>(G.q||G.s)[k]>=rd);
   const nxt=nw&&nw.G===G?nw:null, after=TM.st[TM.i+1], rt=after&&after.p==="rest"?after.t:0;
   let msg;
   if(act.length<2) msg=`짝은 끝 — <b>${nm(act[0]||s.e)}</b> 남은 세트만`;
   else if(s.wu) msg=work?"예열 세트 — 본세트부터 번갈아":`예열 뒤 ▸ <b>${nm(s.e)}</b> 본세트 — 그다음부터 번갈아`;
   else if(!nxt) msg=work?"묶음 마지막 세트":"묶음 끝";
   else if(nxt.e===s.e) msg=work?`끝나면 휴식 → 다시 <b>${nm(s.e)}</b>`:`쉬고 다시 ▸ <b>${nm(s.e)}</b>`;
-  else if(nxt.set===s.set) msg=work?`끝나면 <b>쉬지 말고 바로 다음</b>${rt?` (전환 ${rt}초)`:""}`
+  else if(RD(nxt)===RD(s)) msg=work?`끝나면 <b>쉬지 말고 바로 다음</b>${rt?` (전환 ${rt}초)`:""}`
                                     :`<b>쉬지 말고 바로 다음으로 이동</b>`;
-  else msg=work?`끝나면 휴식 ${rt<60?rt+"초":Math.floor(rt/60)+"분"+(rt%60?" "+rt%60+"초":"")} → 다시 ▸ <b>${nm(nxt.e)}</b>부터`:`쉬고 라운드 ${nxt.set} ▸ <b>${nm(nxt.e)}</b>부터`;
+  else msg=work?`끝나면 휴식 ${rt<60?rt+"초":Math.floor(rt/60)+"분"+(rt%60?" "+rt%60+"초":"")} → 다시 ▸ <b>${nm(nxt.e)}</b>부터`:`쉬고 라운드 ${RD(nxt)} ▸ <b>${nm(nxt.e)}</b>부터`;
   return `<div class="tm-ss"><div class="hd">${kind(G)} · 라운드 ${rd} / ${G.n}</div>`+
     `${chain(G,work?s.e:null,nxt&&nxt.e!==s.e?nxt.e:(work?null:s.e),rd)}<div class="msg">${msg}</div></div>`;
 }
@@ -4456,6 +4476,9 @@ function tmPaint(){
   /* 그립 회전 종목은 이름 아래에 이번 사이클 그립을 크게 — 타이머에서 나가지 않고 본다 */
   const gNow = mode==="back" ? gripOf(s.e) : null;
   document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(s.wt?"":`<span class="tm-i">i</span>`)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
+  { let j=TM.i; while(j<TM.st.length&&TM.st[j].p!=="work") j++;
+    const el=document.getElementById("tm-sp"), nw=TM.st[j], h=!s.wt&&(s.e.sp||nw&&nw.e.sp)?spBtn():"";
+    if(el.dataset.h!==h){ el.innerHTML=h; el.dataset.h=h; } }
   { const el=document.getElementById("tm-ss"), h=tmSsHTML(); if(el.dataset.h!==h&&!el.querySelector("input")){ el.innerHTML=h; el.dataset.h=h; }
     /* 칸이 없으면(혼자 하는 종목) 이름 아래에 무게 × 횟수를 크게 · 칸이 있으면 부위만(무게는 칸에) */
     const wuW=s.wu&&s.p==="work", inBox=h.includes(`data-tmw="${escAttr(tmKey(s.e))}"`);
@@ -4831,7 +4854,75 @@ function dayTabs(){
   return names.map(n=>[(D.back[tab]&&TN(tab)===n)?tab:(first[n]||D.backOrder.find(x=>TN(x)===n)), n])
     .filter(([d])=>D.back[d]&&!D.back[d].rest);
 }
+/* ── 묶음 나누기 (2026-12-27 사용자) — e.sp가 붙은 묶음(토 카프 ↔ 스컬 ↔ 프리쳐)을 버튼으로 카프 따로 · 스컬 ↔ 프리쳐로.
+   기본은 묶음이고, 나눈 건 12시간 뒤 저절로 풀린다(그날만). 타이머가 도는 동안엔 안 풀린다 */
+const SPK="wk-split", SP_MS=12*3600e3;
+let SPT=0; try{ SPT=Number(localStorage.getItem(SPK))||0; }catch(e){}
+const spOn=()=>SPT>0&&(!!TM||Date.now()-SPT<SP_MS);
+function applySp(){
+  const on=spOn(); if(!on) SPT=0;
+  for(const t in (D.back||{})){ const d=D.back[t]; if(!d||d.rest) continue;
+    allEx(d).forEach(e=>{ if(!e.sp) return;
+      if(!e.sp0) e.sp0={ss:e.ss,rt:e.rt,rl:e.rl};
+      if(on){ e.ss=e.sp.ss; e.rt=e.sp.o===1?e.sp.tr:e.sp.lo; e.rl=null; } else Object.assign(e,e.sp0); }); }
+}
+const spBtn=()=>`<button class="sp-go" data-split="1">${spOn()?"지금 카프 따로 · 스컬 ↔ 프리쳐 — <b>셋 다 묶기</b>":"지금 셋 묶음 — <b>나누기</b> (카프 따로 · 스컬 ↔ 프리쳐)"}</button>`;
+function spToggle(){
+  SPT=spOn()?0:Date.now(); try{ localStorage.setItem(SPK,String(SPT)); }catch(e){}
+  applySp(); if(TM){ tmCardClose(); tmRegroup(); }
+  render(); if(TM) tmPaint();
+}
+/* 도는 타이머의 남은 세트만 다시 짠다 — 끝낸 세트 · 지금 세트는 그대로, 지금 하던 종목의 묶음부터.
+   걸음의 rd = 새로 짠 뒤 라운드(세트 번호 set은 그대로) */
+function tmRegroup(){
+  const st=TM.st, i=TM.i, cur=st[i], mem=x=>!!(x.e&&x.e.sp);
+  const M=[]; let first=-1, last=-1;
+  st.forEach((x,k)=>{ if(!mem(x)) return; if(first<0) first=k; last=k; if(M.indexOf(x.e)<0) M.push(x.e); });
+  if(first<0||i>last) return;
+  M.sort((a,b)=>a.sp.o-b.sp.o);
+  const inB=mem(cur), live=inB&&cur.p!=="prep"&&!cur.wu;      /* live = 본세트 중이거나 그 뒤 휴식 */
+  let a=inB?i+1:first;
+  if(inB&&cur.wu) while(a<st.length&&st[a].wu&&st[a].e===cur.e) a++;
+  const W=new Map(), done=new Map(), wu=new Map();
+  M.forEach(e=>{ W.set(e,{}); done.set(e,0); wu.set(e,[]); });
+  st.forEach((x,k)=>{ if(!mem(x)) return;
+    if(x.wu){ if(k>=a) wu.get(x.e).push(x); return; }
+    if(x.p!=="work") return;
+    W.get(x.e)[x.set]=x; if(k<a) done.set(x.e,Math.max(done.get(x.e),x.set)); });
+  const G=[]; M.forEach(e=>{ const g=G[G.length-1]; if(g&&e.ss&&g[0].ss===e.ss) g.push(e); else G.push([e]); });
+  if(live){ const k=G.findIndex(g=>g.includes(cur.e)); if(k>0) G.unshift(G.splice(k,1)[0]); }
+  const out=[]; let head=null;                                 /* head = 지금 세트 뒤에 올 휴식 */
+  const rest=(e,n)=>n&&n!==e&&(n.sp.o>e.sp.o||n.sp.o===0)?e.sp.tr:e.sp.lo;
+  if(inB) delete cur.G;
+  G.forEach(g=>{
+    const here=live&&g.includes(cur.e), ci=here?g.indexOf(cur.e):-1, L=[];
+    const nxt=new Map(g.map(e=>[e,done.get(e)+1]));
+    const left=()=>g.some(e=>W.get(e)[nxt.get(e)]);
+    for(let r=1;left();r++) g.forEach((e,k)=>{ if(here&&r===1&&k<=ci) return;
+      const w=W.get(e)[nxt.get(e)]; if(!w) return; nxt.set(e,nxt.get(e)+1); L.push([w,r]); });
+    const act=g.filter(e=>here&&e===cur.e||L.some(([w])=>w.e===e));
+    const q=act.map(e=>Math.max(here&&e===cur.e?1:0,...L.filter(([w])=>w.e===e).map(x=>x[1])));
+    const o=act.length>1?{m:act,s:act.map(e=>Math.max(...Object.keys(W.get(e)).map(Number))),q:q,n:Math.max(...q)}:null;
+    const tag=(x,r)=>{ const y=Object.assign({},x,{rd:r}); delete y.G; if(o) y.G=o; return y; };
+    if(here){ if(o) cur.G=o; cur.rd=1; head=rest(cur.e,L.length?L[0][0].e:null); }
+    L.forEach(([w,r],k)=>{
+      if(w.set===1) wu.get(w.e).forEach(x=>out.push(tag(x,r)));
+      out.push(tag(w,r));
+      out.push(tag({p:"rest",t:rest(w.e,L[k+1]?L[k+1][0].e:null),e:w.e,set:w.set,sets:w.sets,li:w.li,ln:w.ln},r)); });
+    if(inB&&cur.wu&&o&&g.includes(cur.e)) for(let k=i;k<a;k++){ st[k].G=o; st[k].rd=1; }
+  });
+  if(head!=null){
+    if(cur.p==="work") out.unshift({p:"rest",t:head,e:cur.e,set:cur.set,sets:cur.sets,li:cur.li,ln:cur.ln,rd:1,G:cur.G});
+    else { const df=(head-cur.t)*1000; cur.t=head;
+      if(TM.run) TM.endAt=Math.max(Date.now()+3000,TM.endAt+df); else TM.rest=Math.max(3000,TM.rest+df); }
+  }
+  TM.st=st.slice(0,a).concat(out,st.slice(last+1));
+  while(TM.st.length-1>TM.i&&TM.st[TM.st.length-1].p==="rest") TM.st.pop();
+  tmLeft=-1; document.getElementById("tm-ss").dataset.h="?";   /* 빈 칸도 다시 그리게 */
+  if(TM.run) tmSchedule();
+}
 function reAlt(){
+  applySp();
   if(applyAlt()) altEach((e,d)=>{ e.wk0=e.wk; const o=OVT["back|"+d+"|"+e.name]; if(o&&o.base===e.wk0) e.wk=o.wk; });
   applyOrd();
   applyFb();
@@ -4977,6 +5068,7 @@ tmMuteBtn.onclick=()=>{
 /* 두 줄 다 tmPaint가 매번 새로 그리므로 개별 onclick은 붙자마자 사라진다 */
 document.getElementById("tm").addEventListener("click",ev=>{
   if(ev.target.id==="tm-card"||ev.target.closest("[data-tmcx]")) return tmCardClose();
+  if(ev.target.closest("[data-split]")) return spToggle();
   const el=ev.target.closest("[data-tmw]");
   if(el) return tmEditW(el);
   /* 무게 칸은 고치기, 나머지 줄 · 큰 종목 이름은 카드 */
@@ -5027,7 +5119,8 @@ function slChange(ev,a){
   slCount(box); return true;
 }
 const appEl=document.getElementById("app");
-appEl.addEventListener("click",ev=>{ if(slClick(ev,"sl")) ev.preventDefault(); });
+appEl.addEventListener("click",ev=>{ if(ev.target.closest("[data-split]")) return spToggle();
+  if(slClick(ev,"sl")) ev.preventDefault(); });
 appEl.addEventListener("change",ev=>{ slChange(ev,"sl"); });
 appEl.addEventListener("keydown",ev=>{ if(ev.key==="Enter"&&ev.target.dataset&&ev.target.dataset.sl) ev.target.blur(); });
 appEl.addEventListener("toggle",ev=>{ const d=ev.target;

@@ -338,6 +338,21 @@ SPLIT = {
         "레그 프레스 1": {"o": 0, "ss": "", "tr": 20, "lo": 90},
         "로프 푸쉬다운": {"o": 1, "ss": "B분리", "tr": 20, "lo": 45},
         "베이지안 케이블 컬": {"o": 2, "ss": "B분리", "tr": 20, "lo": 45}}),
+    # 2026-12-27 사용자 — 아침 8시엔 사람이 거의 없어 기구 둘 묶음 가능 · 어깨를 중간중간. 둘 · 넷 묶음도 된다
+    "pull3": ("랫풀다운", "원암 레터럴", {                    # 수
+        "랫풀다운": {"o": 0, "ss": "", "tr": 20, "lo": 90},
+        "원암 케이블 레터럴 레이즈 (기둥 잡고 기울여서)": {"o": 1, "ss": "", "tr": 20, "lo": 45}}),
+    "incrow": ("인클라인 바벨", "케이블 로우", {              # 금
+        "인클라인 벤치프레스(바벨)": {"o": 0, "ss": "", "tr": 20, "lo": 180},
+        "케이블 로우 (오버 · 와이드 바)": {"o": 1, "ss": "", "tr": 100, "lo": 120}}),
+    "four": ("랫풀다운 ↔ 플라이", "레터럴 ↔ 리버스 플라이", {  # 금
+        "랫풀다운": {"o": 0, "ss": "B분리1", "tr": 20, "lo": 90},
+        "로우 투 하이 케이블 플라이": {"o": 1, "ss": "B분리1", "tr": 20, "lo": 20},
+        "원암 케이블 레터럴 레이즈": {"o": 2, "ss": "B분리2", "tr": 20, "lo": 45},
+        "원암 케이블 리버스 플라이": {"o": 3, "ss": "B분리2", "tr": 20, "lo": 20}}),
+    "highpec": ("하이로우", "리버스 펙덱", {                  # 금
+        "하이로우 머신": {"o": 0, "ss": "", "tr": 20, "lo": 45},
+        "리버스 펙덱": {"o": 1, "ss": "", "tr": 30, "lo": 30}}),
 }
 WU_DEFAULT = "{50%} × 6~8"   # 2026-11-15 사용자 — 앱이 늘 그 종목 지금 무게로 kg 계산(wuT)
 # 예열 1세트(2026-10-24 사용자) — 그날 첫 관절 · 늘어난 자세 · 이력 부위만. {(일차, 종목): 방법 | None(기본) | (글자, 세트 수)}
@@ -900,12 +915,15 @@ def parse_day(ws, wsf=None, strength=False):
             (current[1] if current else flat).append(item)
         r += 1
 
-    # 나누기 버튼 — 그날 세 종목이 한 태그로 묶여 있을 때만
+    # 나누기 버튼 — 그날 그 종목들이 한 태그로 묶여 있을 때만
     for gid, (solo, pair, items) in SPLIT.items():
         spl = [e for e in flat + [e for _, g in groups for e in g] if is_back(ws) and e["name"] in items]
         if len(spl) == len(items) and spl[0]["ss"] and len({e["ss"] for e in spl}) == 1:
             for e in spl:
-                e["sp"] = dict(items[e["name"]], g=gid, a=solo, b=pair)
+                q = items[e["name"]]   # rs = 나눴을 때 휴식 — 바로 뒤가 같은 짝이면 tr, 아니면 lo
+                mate = any(y["o"] == q["o"] + 1 and y["ss"] and y["ss"] == q["ss"] for y in items.values())
+                e["sp"] = dict(q, g=gid, n=len(items), rs=q["tr"] if mate else q["lo"],
+                               t=" · ".join(x if "↔" in x else x + " 따로" for x in (solo, pair)))
     if pend:
         print(f"  [알림] {ws.title} 웜업 줄 {[w['of'] for w in pend]} — 뒤에 같은 이름 종목이 없어 버렸습니다.")
     day["groups"] = groups or None
@@ -4494,7 +4512,7 @@ function tmPaint(){
   const gNow = mode==="back" ? gripOf(s.e) : null;
   document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(s.wt?"":`<span class="tm-i">i</span>`)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
   { let j=TM.i; while(j<TM.st.length&&TM.st[j].p!=="work") j++;
-    const el=document.getElementById("tm-sp"), nw=TM.st[j], sp=s.wt?null:s.e.sp||nw&&nw.e.sp, h=sp?spBtn(sp):"";
+    const el=document.getElementById("tm-sp"), nw=TM.st[j], sp=s.wt?null:s.p!=="work"&&nw&&nw.e.sp||s.e.sp||nw&&nw.e.sp, h=sp?spBtn(sp):"";
     if(el.dataset.h!==h){ el.innerHTML=h; el.dataset.h=h; } }
   { const el=document.getElementById("tm-ss"), h=tmSsHTML(); if(el.dataset.h!==h&&!el.querySelector("input")){ el.innerHTML=h; el.dataset.h=h; }
     /* 칸이 없으면(혼자 하는 종목) 이름 아래에 무게 × 횟수를 크게 · 칸이 있으면 부위만(무게는 칸에) */
@@ -4881,9 +4899,9 @@ function applySp(){
   for(const t in (D.back||{})){ const d=D.back[t]; if(!d||d.rest) continue;
     allEx(d).forEach(e=>{ if(!e.sp) return;
       if(!e.sp0) e.sp0={ss:e.ss,rt:e.rt,rl:e.rl};
-      if(spOn(e.sp.g)){ e.ss=e.sp.ss; e.rt=e.sp.o===1?e.sp.tr:e.sp.lo; e.rl=null; } else Object.assign(e,e.sp0); }); }
+      if(spOn(e.sp.g)){ e.ss=e.sp.ss; e.rt=e.sp.rs; e.rl=null; } else Object.assign(e,e.sp0); }); }
 }
-const spBtn=p=>`<button class="sp-go" data-split="${p.g}">${spOn(p.g)?`지금 ${esc(p.a)} 따로 · ${esc(p.b)} — <b>셋 다 묶기</b>`:`지금 셋 묶음 — <b>나누기</b> (${esc(p.a)} 따로 · ${esc(p.b)})`}</button>`;
+const spBtn=p=>{ const c=["둘","셋","넷"][p.n-2]; return `<button class="sp-go" data-split="${p.g}">${spOn(p.g)?`지금 ${esc(p.t)} — <b>${c} 다 묶기</b>`:`지금 ${c} 묶음 — <b>나누기</b> (${esc(p.t)})`}</button>`; };
 function spToggle(g){
   if(spOn(g)) delete SPT[g]; else SPT[g]=Date.now();
   try{ localStorage.setItem(SPK,JSON.stringify(SPT)); }catch(e){}

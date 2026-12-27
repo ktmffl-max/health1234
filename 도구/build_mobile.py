@@ -349,6 +349,8 @@ SPLIT = {
         "하이로우 머신": {"o": 0, "ss": "", "tr": 20, "lo": 45},
         "리버스 펙덱": {"o": 1, "ss": "", "tr": 30, "lo": 30}}),
 }
+# 2026-12-28 사용자 — 목 카프 5 ↔ 손등 아래 3(1~3라운드) · 손등 위 2(4~5라운드). 묶음 안에서 늦게 들어오는 종목 {(요일, 종목): 앞에 비울 라운드 수}
+SS_FROM = {("목", "시티드 리스트 컬(손등 위)"): 3}
 WU_DEFAULT = "{50%} × 6~8"   # 2026-11-15 사용자 — 앱이 늘 그 종목 지금 무게로 kg 계산(wuT)
 # 예열 1세트(2026-10-24 사용자) — 그날 첫 관절 · 늘어난 자세 · 이력 부위만. {(일차, 종목): 방법 | None(기본) | (글자, 세트 수)}
 # 2026-12-14 14일 일차로 옮김 — 같은 성격의 v22 날에서: 1 ← 1 · 2 ← 2 · 3 ← 3 · 6 ← 9(팔 A) · 8 ← 4 · 10 ← 6(팔 B) · 11 ← 10 · 12 ← 7
@@ -858,6 +860,8 @@ def parse_day(ws, wsf=None, strength=False):
                 item["wut"] = wt or WU_DEFAULT
                 if wn > 1:
                     item["wus"] = wn
+            if item.get("ss") and (ws.title.split("_")[0], item["name"]) in SS_FROM:
+                item["r0"] = SS_FROM[(ws.title.split("_")[0], item["name"])]
             if is_back(ws) and item["name"] in MICRO:
                 item["mic"] = MICRO[item["name"]]
             if is_back(ws) and item["name"] in KNEE:      # 2026-12-19 v24 — 이름으로
@@ -2549,7 +2553,8 @@ const RENAMED={"back|3|랫풀다운 (뉴트럴 그립)":"back|3|랫풀다운","b
   "back|9|이너 타이":"back|11|이너 타이","back|9|아우터 타이 (힙 외전) 2":"back|11|아우터 타이 (힙 외전)",
   "back|16|이너 타이":"back|18|이너 타이","back|16|아우터 타이 (힙 외전) 2":"back|18|아우터 타이 (힙 외전)"};
 function renameKeys(o){ let ch=false;
-  for(const k in RENAMED){ if(o&&o[k]){ if(!o[RENAMED[k]]) o[RENAMED[k]]=o[k]; delete o[k]; ch=true; } }
+  for(const k in RENAMED){ if(o&&o[k]&&!exByKey(k)){   /* 2026-12-28 지금 프로그램에 있는 자리는 안 옮긴다(목 리스트 컬 무게가 옛 v22 줄 때문에 토로 가던 것) */
+    if(!o[RENAMED[k]]) o[RENAMED[k]]=o[k]; delete o[k]; ch=true; } }
   return ch; }
 if(renameKeys(OV.ex)) try{ localStorage.setItem(OVK, JSON.stringify(OV)); }catch(e){}
 /* 2026-12-19 v24 — 일차 번호가 바뀌었다(21일 틀 · 기준일은 그대로). 폰에 고쳐 둔 무게 · 수행 초('back|일차|이름')를 이름으로
@@ -4039,10 +4044,11 @@ function tmSteps(d,week,from,Sf,G){
   /* 2026-12-25 묶음 칸 — 두 종목 이상 묶음이면 단계마다 {m 종목들 · s 세트 수 · n 라운드}를 붙인다(램프 단계는 빼고) */
   const GO=new Map();
   groups.forEach(g=>{ if(g.length<2) return;
-    const o={m:g,s:g.map(S),n:Math.max.apply(null,g.map(S))}; g.forEach(e=>GO.set(e,o)); });
-  groups.forEach(g=>{ const n=Math.max.apply(null,g.map(S));
-    for(let k=1;k<=n;k++) g.forEach(e=>{
-      if(k>S(e)) return;
+    const q=g.map(e=>S(e)+(e.r0||0)), o={m:g,s:g.map(S),q:q,n:Math.max.apply(null,q)}; g.forEach(e=>GO.set(e,o)); });
+  groups.forEach(g=>{ const n=Math.max.apply(null,g.map(e=>S(e)+(g.length>1&&e.r0||0)));
+    for(let rd=1;rd<=n;rd++) g.forEach(e=>{
+      const k=rd-(g.length>1&&e.r0||0);   /* 2026-12-28 r0 = 늦게 들어오는 짝(목 손등 위 — 4라운드부터) · rd 라운드 ≠ k 세트 번호 */
+      if(k<1||k>S(e)) return;
       /* 드롭이 걸린 종목(엑셀 O열)은 마지막 세트만 그 시간만큼 길게 잡고 표시를
          남긴다 — 세트 시작 때 '드롭세트'라고 읊고 화면에도 적는다 */
       const dp=(k===S(e)&&e.drop>0);
@@ -4068,9 +4074,9 @@ function tmSteps(d,week,from,Sf,G){
           st.push({p:"rest",t:e.wurt!=null?e.wurt:WU_REST,e:e,set:1,sets:S(e),wu:true,wj:j,wn:wn});
         }
       }
-      st.push({p:"work",t:armWk(e,e.wk)+(dp?e.drop:0),e:e,set:k,sets:S(e),drop:dp});
+      st.push({p:"work",t:armWk(e,e.wk)+(dp?e.drop:0),e:e,set:k,sets:S(e),drop:dp,rd:rd});
       const rt=restAt(e,k);
-      if(rt>0) st.push({p:"rest",t:rt,e:e,set:k,sets:S(e)});
+      if(rt>0) st.push({p:"rest",t:rt,e:e,set:k,sets:S(e),rd:rd});
     });});
   while(st.length&&st[st.length-1].p==="rest") st.pop();   /* 세션 끝의 휴식은 뺀다 */
   let cut=0;
@@ -4470,11 +4476,12 @@ function tmSsHTML(){
   const s=TM.st[TM.i]; let j=TM.i+1;
   while(j<TM.st.length&&TM.st[j].p!=="work") j++;
   const nw=TM.st[j]||null, G=s.G;
-  const kind=o=>o.m.length===2?"슈퍼세트":o.m.length===3?"트리플세트":"자이언트 세트("+o.m.length+"종목)";
+  const kind=o=>o.m.length===2||o.m.some(e=>e.r0)?"슈퍼세트":o.m.length===3?"트리플세트":"자이언트 세트("+o.m.length+"종목)";
   const nm=e=>esc(mode==="back"?exName(e):e.name);
   const row=(e,c,n)=>{ const g=mode==="back"?gripOf(e):null;
     return `<div class="rw ${c}" role="button" data-tmcard="${escAttr((e.of||e).name)}"><span class="nm">${c==="on"?"<em>지금</em>":c==="nx"?"<em>다음</em>":""}${nm(e)}<i>×${n} ›</i>${
       g?`<small>그립 · ${esc(g.t)}</small>`:""}${
+      e.r0&&c!=="on"&&c!=="nx"&&c!=="off"?`<small>${e.r0+1}라운드부터</small>`:""}${
       s.p!=="work"&&nw&&nw.wu&&nw.e===e?`<small>예열 먼저 · ${esc(wuT(e))}</small>`:""}</span>${tmWR(e,c==="on"&&s.wu&&s.p==="work")}</div>`; };
   const chain=(o,on,nx,rd)=>`<div class="ch">`+o.m.map((e,k)=>
     row(e,e===on?"on":e===nx?"nx":rd&&(o.q||o.s)[k]<rd?"off":"",o.s[k])).join("")+`</div>`;

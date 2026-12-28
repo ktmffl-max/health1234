@@ -349,6 +349,15 @@ SPLIT = {
         "하이로우 머신": {"o": 0, "ss": "", "tr": 20, "lo": 45},
         "리버스 펙덱": {"o": 1, "ss": "", "tr": 30, "lo": 30}}),
 }
+# 2026-12-28 사용자 "벤치 각도를 미리 기입해줘 · 종목카드 이름에" — 이름 옆에 '벤치 30°'로 보인다(이름 자체는 그대로 — 기록 · 폰 무게가 이름에 묶여 있다).
+# 어깨 종목만(사용자 "어깨 운동이야") + 월 · 수 인클라인 덤벨 프레스(월 30° · 수 45° — 사용자가 하는 각도). '(3회)' 줄은 평소 이름 값을 쓴다.
+# 메모의 범위(30~45°)는 바로 다음 종목과 같은 45°로, '등받이 거의 수직'은 80°로 정했다.
+BENCH = {
+    "인클라인 덤벨 프레스 (뉴트럴 그립)": 30, "인클라인 덤벨 프레스": 45,
+    "프론 레터럴 레이즈 (인클라인 70°)": 70, "인클라인 리어 델트 레이즈": 45,
+    "인클라인 사이드 덤벨 레터럴 레이즈": 45, "체스트 서포티드 리어 델트 로우": 45,
+    "시티드 바벨 밀리터리 프레스": 80, "덤벨 숄더 프레스 (뉴트럴 그립)": 80, "시티드 레터럴 레이즈": 80,
+}
 # 2026-12-28 사용자 "월 · 금 랫풀다운에 버튼" — 기구에 사람이 있으면 그 자리에서 다른 종목으로(그날만 · 앱 swToggle).
 # {(요일, 종목): 바꿀 종목}. 세트 · 횟수 · 휴식 · 짝은 그대로 · 기록은 새 이름으로 따로. 그립은 그날 그립 앞 글자로 짝짓는다.
 # ref = 참고 기록으로 보여 줄 종목(수요일 풀업 · 같은 그립). w = 보조 무게(수 6~8회가 50 → 10~12회라 보조를 늘린 55 · 첫날 맞춤)
@@ -1786,6 +1795,12 @@ def build(xlsx_path, out_path):
     data["back"] = {d: data["back"][d] for d in order}
     data["backOrder"] = order
     data["wuPlan"] = WU_SESSION or wu_plan(order)
+    names = {e["name"] for y in data["back"].values() if isinstance(y, dict)
+             for e in (y.get("ex") or []) + [q for g in (y.get("groups") or []) for q in g[1]]}
+    lost = [n for n in BENCH if n not in names]
+    if lost:
+        sys.exit(f"[중단] 벤치 각도 표(BENCH)에 있는데 앱에 없는 종목: {lost} — 이름을 바꿨으면 표도 고치세요.")
+    data["bench"] = BENCH
     data["dayLab"] = {d: day_label(d) for d in order}   # 2026-12-20 화면 이름(1주 월 · 스트렝스 월 · 3주 금 — 2026-12-21 A ~ D → 월 ~ 목)
     # 2026-12-19 v24 — 세션 안 램프는 엑셀 램프 줄에서(일차마다 하나 · 그 종목 직전). 상수 표가 있으면 그 일차는 상수
     data["wuIn"] = {d: data["back"][d].pop("wuIn") for d in order if data["back"][d].get("wuIn")}
@@ -2136,6 +2151,7 @@ details p{margin:7px 0 0;font-size:12.5px;color:var(--mute);line-height:1.6}
 .mic-cap{flex:1 1 180px;font-size:11px;line-height:1.45;color:var(--dim)}
 #tm-rec .mic-cap{flex-basis:100%;text-align:center}
 .mg .wu{color:var(--sq)}
+.bn{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;border:1px solid currentColor;font-size:.72em;font-weight:800;color:var(--bp);white-space:nowrap;vertical-align:middle}
 .grip{margin-top:4px;font-size:13px;font-weight:700;color:var(--bp)}
 .grip i{font-style:normal;font-weight:600;color:var(--mute)}
 .tm-grip{display:block;margin-top:6px;font-size:18px;font-weight:800;color:var(--bp)}
@@ -3200,7 +3216,7 @@ function exHTML(e,prefix,sets,timed){
   const gp = mode==="back" ? gripOf(e) : null;
   return `<article class="ex"><div class="ex-h">
       <div class="ex-n num">${e.n}</div>
-      <div class="ex-t"><h4>${esc(gp&&e.gname?e.gname:e.name)}</h4>${gp?`<div class="grip">그립 · ${esc(gp.t)} <i>(회전 ${gp.n})</i></div>${gp.cue?`<div class="grip cue">▸ ${esc(gp.cue)}</div>`:""}`:""}${e.cv&&e.cvf?(e.cvs==="on"?"":`<div class="grip">${e.cvf-1}사이클까지 <i>(${e.cvf}사이클부터 ${esc(e.cv.on.name)})</i></div>`):e.cv&&ALT_ON?`<div class="grip">사이클 교대 · ${ALT_ON==="odd"?"홀수":"짝수"} 사이클 <i>(다음 사이클은 ${esc(e.cv[ALT_ON==="odd"?"even":"odd"].name)})</i></div>`:""}${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}${e.fb&&e.fbOn?`<div class="grip">${esc(e.fb.d)}일차 보충 · ${e.fbSame?"이번":"지난"} 사이클${e.fbR>=1?"("+e.fbR+")":""} ${esc(e.fb.d)}일차 기록 없음 → 오늘 여기서 ${e.fb.s}세트</div>`:""}${e.wu?`<div class="grip" style="color:var(--sq)">예열 · ${esc(wuT(e,key))}</div>`:""}<div class="mg">${esc(e.mg)}${e.ind?` · 간접 ${esc(e.ind)}`:""}${e.ss?` · <b class="ss">슈퍼세트 ${esc(e.ss)}</b>`:""}${e.drop?` · <b class="drop">마지막 세트 드롭</b>`:""}${e.wu?` · <b class="wu">예열 ${e.wus||1}세트</b>`:""}</div></div>
+      <div class="ex-t"><h4>${esc(gp&&e.gname?e.gname:e.name)}${bnT(e)}</h4>${gp?`<div class="grip">그립 · ${esc(gp.t)} <i>(회전 ${gp.n})</i></div>${gp.cue?`<div class="grip cue">▸ ${esc(gp.cue)}</div>`:""}`:""}${e.cv&&e.cvf?(e.cvs==="on"?"":`<div class="grip">${e.cvf-1}사이클까지 <i>(${e.cvf}사이클부터 ${esc(e.cv.on.name)})</i></div>`):e.cv&&ALT_ON?`<div class="grip">사이클 교대 · ${ALT_ON==="odd"?"홀수":"짝수"} 사이클 <i>(다음 사이클은 ${esc(e.cv[ALT_ON==="odd"?"even":"odd"].name)})</i></div>`:""}${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}${e.fb&&e.fbOn?`<div class="grip">${esc(e.fb.d)}일차 보충 · ${e.fbSame?"이번":"지난"} 사이클${e.fbR>=1?"("+e.fbR+")":""} ${esc(e.fb.d)}일차 기록 없음 → 오늘 여기서 ${e.fb.s}세트</div>`:""}${e.wu?`<div class="grip" style="color:var(--sq)">예열 · ${esc(wuT(e,key))}</div>`:""}<div class="mg">${esc(e.mg)}${e.ind?` · 간접 ${esc(e.ind)}`:""}${e.ss?` · <b class="ss">슈퍼세트 ${esc(e.ss)}</b>`:""}${e.drop?` · <b class="drop">마지막 세트 드롭</b>`:""}${e.wu?` · <b class="wu">예열 ${e.wus||1}세트</b>`:""}</div></div>
       <div class="ex-p"><b class="num">${n} × ${esc(e.r)}</b><span class="num ex-w ${wEd?'edited':''}"${wAttr}>${esc(w)}</span></div></div>
     ${e.wk?`<div class="ex-go"><button class="tm-go" data-tm="${escAttr(e.name)}">&#9654; 타이머<b>${armWk(e,e.wk)}초${armWk(e,e.wk)!==e.wk?` (${gp&&gp.arm}${gp&&gp.arm==="원암"?" · 좌우":""})`:""} · 휴식 ${restLabel(e)}${e.drop?` · 드롭 +${e.drop}초`:""}</b></button><span class="tm-none wk-ed${OVT[key]?" edited":""}" data-wkkey="${escAttr(key)}">수행 ${e.wk}초 &#9998;</span></div>`
       :timed?`<div class="ex-go"><span class="tm-none">타이머 없음 — 엑셀 G·H열(수행 초 · 휴식 초)이 비어 있다</span></div>`:""}
@@ -3559,6 +3575,8 @@ function armWk(e,wk){
   if(gp.arm==="양손"&&b1) return Math.round(wk/2);
   return wk;
 }
+/* 2026-12-28 사용자 — 이름 옆 벤치 각도(build_mobile BENCH) */
+const bnT = e => { const v=(D.bench||{})[((e.of||e).name||"").replace(/ \(3회\)$/,"")]; return v&&mode==="back"?`<span class="bn">벤치 ${v}°</span>`:""; };
 const exName = e => gripOf(e)&&e.gname ? e.gname : e.name;
 /* 중량 칸 w를 쓰는 사이클 번호(디로드 사이클은 건너뜀). 기준일 앞 칸이거나 표 밖이면 null */
 function roundOfWeek(w){
@@ -4486,7 +4504,7 @@ function tmCardOpen(name){
   const sec=(h,b)=>b?`<h5>${h}</h5><p>${esc(b)}</p>`:"";
   const el=document.getElementById("tm-card");
   el.innerHTML=`<div class="tmc" role="dialog" aria-label="종목 카드"><div class="tmc-top"><b id="tmc-t"></b><button data-tmcx="1">닫기</button></div><div class="tmc-in">
-    <h4>${esc(g?exName(e):e.name)}</h4><div class="mg">${esc(e.mg||"")}</div>
+    <h4>${esc(g?exName(e):e.name)}${bnT(e)}</h4><div class="mg">${esc(e.mg||"")}</div>
     ${tmWR(e).replace(/ data-tmw="[^"]*"/,"").replace(/class="tm-w( edited)?"/,"")}
     <div class="sub">${sets}세트 · 수행 ${armWk(e,e.wk)}초 · 휴식 ${restLabel(e)}${e.drop?" · 마지막 드롭세트":""}</div>
     ${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}
@@ -4532,7 +4550,7 @@ function tmSsHTML(){
   while(j<TM.st.length&&TM.st[j].p!=="work") j++;
   const nw=TM.st[j]||null, G=s.G;
   const kind=o=>o.m.length===2||o.m.some(e=>e.r0)?"슈퍼세트":o.m.length===3?"트리플세트":"자이언트 세트("+o.m.length+"종목)";
-  const nm=e=>esc(mode==="back"?exName(e):e.name);
+  const nm=e=>esc(mode==="back"?exName(e):e.name)+bnT(e);
   const row=(e,c,n)=>{ const g=mode==="back"?gripOf(e):null;
     return `<div class="rw ${c}" role="button" data-tmcard="${escAttr((e.of||e).name)}"><span class="nm">${c==="on"?"<em>지금</em>":c==="nx"?"<em>다음</em>":""}${nm(e)}<i>×${n} ›</i>${
       g?`<small>그립 · ${esc(g.t)}</small>`:""}${
@@ -4571,7 +4589,7 @@ function tmPaint(){
   document.getElementById("tm-ctx").textContent=TM.title+" · "+s.li+"/"+s.ln+" 종목";
   /* 그립 회전 종목은 이름 아래에 이번 사이클 그립을 크게 — 타이머에서 나가지 않고 본다 */
   const gNow = mode==="back" ? gripOf(s.e) : null;
-  document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(s.wt?"":`<span class="tm-i">i</span>`)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
+  document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(s.wt?"":bnT(s.e)+`<span class="tm-i">i</span>`)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
   { let j=TM.i; while(j<TM.st.length&&TM.st[j].p!=="work") j++;
     const el=document.getElementById("tm-sp"), nw=TM.st[j], sp=s.wt?null:s.p!=="work"&&nw&&nw.e.sp||s.e.sp||nw&&nw.e.sp, swE=s.wt?null:[nw&&nw.e,s.e].concat(s.G?s.G.m:[]).find(e=>e&&e.sw), h=(swE?swBtn(swE):"")+(sp?spBtn(sp):"");
     if(el.dataset.h!==h){ el.innerHTML=h; el.dataset.h=h; } }
@@ -4610,7 +4628,7 @@ function tmPaint(){
      읊어 주는 내용과 같다. 소리를 껐거나 못 들었을 때의 몫이기도 하다.
      여기 무게도 눌러 고칠 수 있다 — 다음 종목 준비는 쉬는 동안 하는 것이니 */
   tmSet("tm-up", (nx&&nx.e!==s.e)
-    ? "다음 ▸ <b>"+esc(mode==="back"?exName(nx.e):nx.e.name)+"</b>"+((g=>g?' <b style="color:var(--bp)">· 그립 '+esc(g.t)+"</b>":"")(mode==="back"?gripOf(nx.e):null))+"<i>"+tmMeta(nx.e)+" · "+nx.sets+"세트"+(wuNext?'<br><b style="color:var(--sq)">예열 '+(nx.e.wus||1)+'세트 — '+esc(wuT(nx.e))+'</b>':"")+"</i>"
+    ? "다음 ▸ <b>"+esc(mode==="back"?exName(nx.e):nx.e.name)+"</b>"+(nx.wt?"":bnT(nx.e))+((g=>g?' <b style="color:var(--bp)">· 그립 '+esc(g.t)+"</b>":"")(mode==="back"?gripOf(nx.e):null))+"<i>"+tmMeta(nx.e)+" · "+nx.sets+"세트"+(wuNext?'<br><b style="color:var(--sq)">예열 '+(nx.e.wus||1)+'세트 — '+esc(wuT(nx.e))+'</b>':"")+"</i>"
     : !nx ? "마지막 세트"
     : s.p==="prep" ? "이어서 ▸ 운동 "+mmss(nx.t)+" × "+nx.sets+"세트"
     : nx.p==="rest" ? "다음 ▸ 휴식 "+mmss(nx.t)

@@ -3351,7 +3351,9 @@ const allEx = d => (d.ex||[]).concat(d.groups?d.groups.reduce((a,g)=>a.concat(g[
    세션 타이머 · 웜업 타이머를 묶음마다 따로. 머리글이 '2차 —'면 2차, 나머지(1차 · 일요일)는 1차. 둘 다 있는 날만 나눈다.
    2026-12-25 사용자 "1차 2차 하나로 합치고" — 엑셀 요일 시트가 한 묶음('운동 — 퇴근 후 한 번에')이라 지금은 안 나뉜다
    (타이머 · 웜업 하나). '2차 —' 머리글을 다시 만들면 그 날만 다시 나뉜다 */
-const gKey = g => /^2차/.test(g) ? "2차" : "1차";
+/* 2026-12-28 사용자 — 일요일 퇴근 후 복근 6바퀴 → 자고 → 헬스장. 머리글이 '퇴근 후 복근'이면 그 묶음만 타이머 따로(웜업 없음) */
+const gKey = g => /^퇴근 후 복근/.test(g) ? "복근" : /^2차/.test(g) ? "2차" : "1차";
+const gLab = (d,k) => k==="복근" ? "퇴근 후 복근" : k==="1차"&&d.groups&&d.groups.some(([g])=>gKey(g)==="복근") ? "헬스장" : k;
 const grpEx = (d,k) => d.groups ? d.groups.filter(([g])=>gKey(g)===k).reduce((a,g)=>a.concat(g[1]),[]) : allEx(d);
 const grpSplit = d => !!(d.groups && new Set(d.groups.filter(([g,l])=>l.some(e=>e.s!==0&&e.wk>0)).map(([g])=>gKey(g))).size>1);
 const grpOf = (d,name) => { if(!d.groups) return null; const g=d.groups.find(([,l])=>l.some(e=>e.name===name)); return g?gKey(g[0]):null; };
@@ -3384,8 +3386,8 @@ function dayHTML(d,week){
   const SPL = mode==="back" && grpSplit(d), shown={};
   const gBtns = k => { const tl=grpEx(d,k).filter(e=>e.s!==0&&S(e)>0&&e.wk>0), n=tl.reduce((a,e)=>a+S(e),0);
     const ws=wuSteps(d,k), wsec=ws.reduce((a,x)=>a+x.t,0);
-    return (ws.length?`<button class="day-go wu-go" data-wtm="${k}">&#9654; ${k} 웜업 타이머 · ${wuItems(d,k).length}항목 · 약 ${Math.round(wsec/60)}분</button>`:"")
-      + (tl.length?`<button class="day-go" data-tm="" data-tg="${k}">&#9654; ${k} 세션 타이머 시작 · ${n}세트</button>`:""); };
+    return (ws.length?`<button class="day-go wu-go" data-wtm="${k}">&#9654; ${gLab(d,k)} 웜업 타이머 · ${wuItems(d,k).length}항목 · 약 ${Math.round(wsec/60)}분</button>`:"")
+      + (tl.length?`<button class="day-go" data-tm="" data-tg="${k}">&#9654; ${gLab(d,k)} 세션 타이머 시작 · ${n}세트</button>`:""); };
   const body = d.groups
     ? d.groups.map(([g,list])=>live(list).length
         ? `<div class="grouphead">${esc(g)}</div>`+(SPL&&!shown[gKey(g)]?(shown[gKey(g)]=1,gBtns(gKey(g))):"")+live(list).map(one).join("") : "").join("")
@@ -4781,7 +4783,7 @@ function tmLoop0(){
 function tmStart(d,from,G){
   const sp=mode==="back"&&grpSplit(d);
   if(sp&&!G&&from) G=grpOf(d,from);           /* 종목 타이머 = 그 종목 묶음 안에서만 */
-  tmRun(tmSteps(d,week,from,null,sp?G:null), d.t+(sp&&G?" · "+G:""));
+  tmRun(tmSteps(d,week,from,null,sp?G:null), d.t+(sp&&G?" · "+gLab(d,G):""));
 }
 /* ── 웜업 타이머 (2026-11-07) ─────────────────────────────────────
    세션 시작 전 웜업을 세션 타이머와 같은 엔진으로 따로 돌린다. 항목은 빌드의 WU_SESSION.
@@ -4790,6 +4792,7 @@ function tmStart(d,from,G){
 const dayKey = d => Object.keys(D.back||{}).find(k=>D.back[k]===d);
 function wuItems(d,g){
   let P=mode==="back"&&D.wuPlan?D.wuPlan[dayKey(d)]:null;
+  if(g==="복근") return [];
   if(P&&!Array.isArray(P)) P=P[g&&g!=="1"?g:"1차"]||null;   /* 2026-12-20 v24 — {"2차": [...], "1차": [...]} */
   if(!P) return [];
   const RR=[60,60,90,120], out=[], cyc=altRound();
@@ -4945,7 +4948,7 @@ function bindEdits(){
     const d=(mode==="home"?D.home:D.back)[tab];
     if(d&&!d.rest) tmStart(d,el.dataset.tm||null,el.dataset.tg||null); }; });
   document.querySelectorAll("[data-wtm]").forEach(el=>{ el.onclick=()=>{
-    const d=D.back[tab], g=el.dataset.wtm; if(mode==="back"&&d&&!d.rest) tmRun(wuSteps(d,g),"웜업 · "+(g&&g!=="1"?g+" · ":"")+d.t); }; });
+    const d=D.back[tab], g=el.dataset.wtm; if(mode==="back"&&d&&!d.rest) tmRun(wuSteps(d,g),"웜업 · "+(g&&g!=="1"?gLab(d,g)+" · ":"")+d.t); }; });
   document.querySelectorAll("[data-prep-tm]").forEach(el=>{ el.onclick=()=>{
     const t=prepToday(), k=el.dataset.prepTm, x=k==="today"?t.d:t[k];
     if(x&&x.ex.length) tmStart(x,null); }; });
@@ -5140,7 +5143,7 @@ function ttCycle(r){
     st.forEach(x=>{ const k=x.e; if(!per.has(k)) per.set(k,{name:exName(k),n:k.n,sets:k.s!=null?S(k):null,secs:0,arm:(gripOf(k)||{}).arm||""}); per.get(k).secs+=x.t; });
     const ex=[...per.values()], secs=st.reduce((a,x)=>a+x.t,0)+Math.max(0,ex.length-1)*TT.sw;
     /* 2026-12-20 1차 · 2차 따로(사용자 "타이머 1차랑 2차") — 세션 타이머와 같은 계산 */
-    const gs=grpSplit(day)?["2차","1차"].map(g=>[g,tmSteps(day,week,null,S,g).reduce((a,x)=>a+x.t,0)]):null;
+    const gs=grpSplit(day)?["복근","2차","1차"].filter(g=>grpEx(day,g).length).map(g=>[gLab(day,g),tmSteps(day,week,null,S,g).reduce((a,x)=>a+x.t,0)]):null;
     return {d,date,t:day.t,sets:allEx(day).reduce((a,e)=>a+(e.s>0?S(e):0),0),secs,ex,gs}; });
   VIEW_R=null; reAlt();
   return {r,start,dl,days};

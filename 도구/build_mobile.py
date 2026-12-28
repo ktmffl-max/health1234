@@ -356,8 +356,11 @@ BENCH = {
     "인클라인 덤벨 프레스 (뉴트럴 그립)": 30, "인클라인 덤벨 프레스": 45,
     "프론 레터럴 레이즈 (인클라인 70°)": 70, "인클라인 리어 델트 레이즈": 45,
     "인클라인 사이드 덤벨 레터럴 레이즈": 45, "체스트 서포티드 리어 델트 로우": 45,
-    "시티드 바벨 밀리터리 프레스": 80, "덤벨 숄더 프레스 (뉴트럴 그립)": 80, "시티드 레터럴 레이즈": 80,
+    "시티드 바벨 밀리터리 프레스": 80, "덤벨 숄더 프레스 (뉴트럴 그립)": 80,
 }
+# 2026-12-28 사용자 — 케이블 오버헤드는 요일마다 자세 · 스테이션이 다르다(화 숙여서 · 목은 데드 뒤라 서서). 이름 옆에 보이고 스테이션 칸도 따로 쓴다
+# (금 시티드 레터럴은 등받이 없이 앉기만 — 각도 표시 안 함)
+POSE = {("화", "케이블 오버헤드 익스텐션 (로프)"): "숙여서", ("목", "케이블 오버헤드 익스텐션 (로프)"): "서서"}
 # 2026-12-28 사용자 "월 · 금 랫풀다운에 버튼" — 기구에 사람이 있으면 그 자리에서 다른 종목으로(그날만 · 앱 swToggle).
 # {(요일, 종목): 바꿀 종목}. 세트 · 횟수 · 휴식 · 짝은 그대로 · 기록은 새 이름으로 따로. 그립은 그날 그립 앞 글자로 짝짓는다.
 # ref = 참고 기록으로 보여 줄 종목(수요일 풀업 · 같은 그립). w = 보조 무게(수 6~8회가 50 → 10~12회라 보조를 늘린 55 · 첫날 맞춤)
@@ -1801,6 +1804,17 @@ def build(xlsx_path, out_path):
     if lost:
         sys.exit(f"[중단] 벤치 각도 표(BENCH)에 있는데 앱에 없는 종목: {lost} — 이름을 바꿨으면 표도 고치세요.")
     data["bench"] = BENCH
+    hit = set()
+    for d, y in data["back"].items():
+        if not isinstance(y, dict) or not str(d).isdigit():
+            continue
+        wd = "월화수목금토일"[(int(d) - 1) % 7]
+        for e in (y.get("ex") or []) + [q for g in (y.get("groups") or []) for q in g[1]]:
+            if (wd, e["name"]) in POSE:
+                e["pos"] = POSE[(wd, e["name"])]
+                hit.add((wd, e["name"]))
+    if set(POSE) - hit:
+        sys.exit(f"[중단] 자세 표(POSE)에 있는데 그 요일에 없는 종목: {sorted(set(POSE) - hit)}")
     data["dayLab"] = {d: day_label(d) for d in order}   # 2026-12-20 화면 이름(1주 월 · 스트렝스 월 · 3주 금 — 2026-12-21 A ~ D → 월 ~ 목)
     # 2026-12-19 v24 — 세션 안 램프는 엑셀 램프 줄에서(일차마다 하나 · 그 종목 직전). 상수 표가 있으면 그 일차는 상수
     data["wuIn"] = {d: data["back"][d].pop("wuIn") for d in order if data["back"][d].get("wuIn")}
@@ -2680,6 +2694,9 @@ const rackKey = n => String(n||"").replace(/ \(3회\)$/,"");
 /* 이름이 바뀐 종목 — 제 칸이 비었을 때만 옛 이름의 번호를 보여 준다(저장은 제 이름으로) */
 const RK_FROM = {"원암 케이블 레터럴 레이즈 (기둥 잡고 기울여서)":"원암 케이블 레터럴 레이즈",
   "원암 케이블 레터럴 레이즈 (부분 반복 0~45°)":"원암 케이블 레터럴 레이즈"};
+/* 2026-12-28 자세가 요일마다 다른 종목(e.pos)은 스테이션 번호도 자세별 — 아직 안 적었으면 나누기 전 번호를 보여 준다 */
+const rkN = e => e.pos ? e.name+" · "+e.pos : e.name;
+const rkOld = k => k.replace(/ · (숙여서|서서)$/,"");
 function rackKind(name){
   name=rackKey(name);
   if(!name) return null;
@@ -2688,16 +2705,16 @@ function rackKind(name){
   if(RK_CABLE.test(name)) return ["st"];
   return null;
 }
-function rackVal(name,f){ const k=rackKey(name), g=n=>{ const r=RACK[n]; return r&&r[f] ? r[f] : ""; }; return g(k)||(RK_FROM[k]?g(RK_FROM[k]):""); }
+function rackVal(name,f){ const k=rackKey(name), g=n=>{ const r=RACK[n]; return r&&r[f] ? r[f] : ""; }; return g(k)||(RK_FROM[k]?g(RK_FROM[k]):"")||(rkOld(k)!==k?g(rkOld(k)):""); }
 function rackLabel(f,v){ return f==="st" ? RK_F[f]+" "+v+(/^\d+$/.test(v)?"번":"") : RK_F[f]+" "+v; }
 function rackHTML(e){
-  const fs=rackKind(e.name); if(!fs) return "";
-  return `<div class="rk">${fs.map(f=>{ const v=rackVal(e.name,f);
-    return `<span class="tm-none wk-ed${v?" edited":""}" data-rk="${escAttr(rackKey(e.name))}" data-rkf="${f}">${esc(v?rackLabel(f,v):RK_F[f]+" —")} &#9998;</span>`; }).join("")}</div>`;
+  const fs=rackKind(rkN(e)); if(!fs) return "";
+  return `<div class="rk">${fs.map(f=>{ const v=rackVal(rkN(e),f);
+    return `<span class="tm-none wk-ed${v?" edited":""}" data-rk="${escAttr(rackKey(rkN(e)))}" data-rkf="${f}">${esc(v?rackLabel(f,v):RK_F[f]+" —")} &#9998;</span>`; }).join("")}</div>`;
 }
 function rackLine(e){
-  const fs=e&&rackKind(e.name); if(!fs) return "";
-  return fs.map(f=>{ const v=rackVal(e.name,f); return v?rackLabel(f,v):""; }).filter(Boolean).join(" · ");
+  const fs=e&&rackKind(rkN(e)); if(!fs) return "";
+  return fs.map(f=>{ const v=rackVal(rkN(e),f); return v?rackLabel(f,v):""; }).filter(Boolean).join(" · ");
 }
 /* ── 자리 이동 안내 (2026-11-14) — D.move {"일차|종목": 글자}. 그 종목이나 같은 슈퍼세트 묶음이
    시작되기 전 휴식에 타이머 노란 띠 + 음성. 교대표 종목은 그 사이클에 얹혔을 때만 이름이 맞아 걸린다 */
@@ -3576,7 +3593,7 @@ function armWk(e,wk){
   return wk;
 }
 /* 2026-12-28 사용자 — 이름 옆 벤치 각도(build_mobile BENCH) */
-const bnT = e => { const v=(D.bench||{})[((e.of||e).name||"").replace(/ \(3회\)$/,"")]; return v&&mode==="back"?`<span class="bn">벤치 ${v}°</span>`:""; };
+const bnT = e => { const v=(D.bench||{})[((e.of||e).name||"").replace(/ \(3회\)$/,"")]; const p=(e.of||e).pos; return mode!=="back"?"":(v?`<span class="bn">벤치 ${v}°</span>`:"")+(p?`<span class="bn">${esc(p)}</span>`:""); };
 const exName = e => gripOf(e)&&e.gname ? e.gname : e.name;
 /* 중량 칸 w를 쓰는 사이클 번호(디로드 사이클은 건너뜀). 기준일 앞 칸이거나 표 밖이면 null */
 function roundOfWeek(w){

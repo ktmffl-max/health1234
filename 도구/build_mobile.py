@@ -695,7 +695,7 @@ ACC_BY_ROW = {11 + _i: _k for _i, (_k, _ko, _d, _n) in enumerate(_ACC) if _k not
 ACC_REF = re.compile(r"^=시작중량_설정!\$E\$(\d+)$")
 
 
-WU_HOW = re.compile(r"^예열 (\d+)세트 — (.+?)\. ")
+WU_HOW = re.compile(r"^(?:\[[^\]]*\] \|\| )*예열 (\d+)세트 — (.+?)\. ")
 
 
 def wu_row(ws, wsf, r, C):

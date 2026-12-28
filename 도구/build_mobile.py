@@ -2625,18 +2625,25 @@ const RK_CABLE = /케이블|랫풀다운|푸쉬다운|페이스풀|암풀다운/
 const RK_BAR = new Set(["스쿼트","벤치프레스","정지 벤치프레스","인클라인 벤치프레스(바벨)",
   "시티드 바벨 밀리터리 프레스","루마니안 데드리프트","시티드 카프 레이즈"]);   /* 2026-11-26 스탠딩 OHP → 시티드(랙 안 · 세이프티 어깨 높이) */
 const RK_F = {st:"스테이션", j:"J훅", sf:"세이프티"};
+/* 2026-12-28 사용자 — 스트렝스 주 '벤치프레스 (3회)'는 평소 종목과 같은 랙 칸(읽기 · 쓰기 둘 다) */
+const rackKey = n => String(n||"").replace(/ \(3회\)$/,"");
+/* 이름이 바뀐 종목 — 제 칸이 비었을 때만 옛 이름의 번호를 보여 준다(저장은 제 이름으로) */
+const RK_FROM = {"원암 케이블 레터럴 레이즈 (기둥 잡고 기울여서)":"원암 케이블 레터럴 레이즈",
+  "원암 케이블 레터럴 레이즈 (부분 반복 0~45°)":"원암 케이블 레터럴 레이즈"};
 function rackKind(name){
+  name=rackKey(name);
   if(!name) return null;
   if(RK_BAR.has(name) || /스미스/.test(name)) return ["j","sf"];
+  if(/^케이블 로우/.test(name)) return null;   /* 2026-12-28 사용자 — 케이블 로우는 전용 기구라 스테이션 번호 없음 */
   if(RK_CABLE.test(name)) return ["st"];
   return null;
 }
-function rackVal(name,f){ const r=RACK[name]; return r&&r[f] ? r[f] : ""; }
+function rackVal(name,f){ const k=rackKey(name), g=n=>{ const r=RACK[n]; return r&&r[f] ? r[f] : ""; }; return g(k)||(RK_FROM[k]?g(RK_FROM[k]):""); }
 function rackLabel(f,v){ return f==="st" ? RK_F[f]+" "+v+(/^\d+$/.test(v)?"번":"") : RK_F[f]+" "+v; }
 function rackHTML(e){
   const fs=rackKind(e.name); if(!fs) return "";
   return `<div class="rk">${fs.map(f=>{ const v=rackVal(e.name,f);
-    return `<span class="tm-none wk-ed${v?" edited":""}" data-rk="${escAttr(e.name)}" data-rkf="${f}">${esc(v?rackLabel(f,v):RK_F[f]+" —")} &#9998;</span>`; }).join("")}</div>`;
+    return `<span class="tm-none wk-ed${v?" edited":""}" data-rk="${escAttr(rackKey(e.name))}" data-rkf="${f}">${esc(v?rackLabel(f,v):RK_F[f]+" —")} &#9998;</span>`; }).join("")}</div>`;
 }
 function rackLine(e){
   const fs=e&&rackKind(e.name); if(!fs) return "";

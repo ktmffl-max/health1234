@@ -1668,6 +1668,7 @@ def build_voice(site, data):
     # 2026-10-24 — 예열 1세트 종목 안내 꼬리 · 미세 단계 무게('5 + 핀 + 1' · '8 + 손목 1')를 읽는 토막
     say.setdefault("예열 한 세트 먼저", "예열 한 세트 먼저")
     say.setdefault("예열 두 세트 먼저", "예열 두 세트 먼저")   # 2026-11-29 9일차 딥스 예열 2세트
+    say.setdefault("예열 세 세트 먼저", "예열 세 세트 먼저")   # 2026-12-28 그날 첫 측면 2 → 4 → 6kg
     for t in MOVE.values():                                # 2026-11-14 자리 이동 안내
         say.setdefault(t, t)
     for w in ("더하기 핀", "더하기 손목", "더하기"):
@@ -3129,6 +3130,8 @@ function wuT(e,key){
   const o=OV.ex[key||(mode+"|"+tab+"|"+e.name)], w=parseFloat(String(o&&!e.trk?o.w:exW(e)));
   return t.replace(/\{(\d+)%\}/g,(m,p)=>(w>0)?Math.max(1,Math.round(w*p/100))+"kg":p+"%");
 }
+/* 2026-12-28 예열이 여러 단계('2kg × 15 → 4kg × 10 → 6kg × 5' · 그날 첫 측면)면 그 단계만. 단계 수와 예열 세트 수가 다르면 전체 글 */
+function wuS(e,j){ const t=wuT(e), a=t.split(" → "); return e.wus>1&&a.length===e.wus&&j>=1&&j<=a.length?a[j-1]:t; }
 function exHTML(e,prefix,sets,timed){
   const key=prefix+"|"+e.name, ov=OV.ex[key];
   const w=ov&&!e.trk?ov.w:exW(e), canEdit=e.w!=="위 참조"&&!e.lo&&!e.pct&&!e.trk;
@@ -4211,7 +4214,7 @@ function tmNextKeys(e,sets,set){
   k.push.apply(k,koCell(String(e.r||""),"회"));
   k.push(",");
   k.push.apply(k,koCell(tmW(e).replace(/kg$/,""),"킬로"));
-  if(e.wu&&set===1) k.push(",",e.wus>1?"예열 두 세트 먼저":"예열 한 세트 먼저");   /* 2026-11-06 슈퍼세트는 라운드마다 종목이 바뀌어 매번 읊었다 — 1세트 앞에서만 */
+  if(e.wu&&set===1) k.push(",",e.wus>2?"예열 세 세트 먼저":e.wus>1?"예열 두 세트 먼저":"예열 한 세트 먼저");   /* 2026-11-06 슈퍼세트는 라운드마다 종목이 바뀌어 매번 읊었다 — 1세트 앞에서만 */
   return k.filter(x=>x===","||tmHas(x));
 }
 const tmLen = keys => keys.reduce(
@@ -4416,7 +4419,7 @@ function tmMeta(e){
 /* 2026-12-26 무게 × 횟수 크게 — 초록 칸의 줄과 혼자 하는 종목 이름 아래가 같이 쓴다. 무게는 여기서도 눌러 고친다.
    예열 세트 중이면 본세트 무게 대신 예열 무게(50% × 6~8)를 적는다 — 크게 적은 숫자를 그대로 들게 되니까 */
 function tmWR(e,wu){
-  if(wu){ const x=wuT(e); return `<span class="tm-wr${x.length>13?" lg":""}">${esc(x)}</span>`; }
+  if(wu){ const y=TM&&TM.st[TM.i], x=y&&y.wu&&y.e===e?wuS(e,y.wj):wuT(e); return `<span class="tm-wr${x.length>13?" lg":""}">${esc(x)}</span>`; }
   const key=tmKey(e), p=key.split("|"), w=tmW(e), rp=!e.r?"":String(e.r).replace(/^([\d~]+)(?=$|\s*\()/,"$1회");   /* "10~12 (좌우)" → "10~12회 (좌우)" · "한계" · "초"는 그대로 */
   const ov = p[0]==="lift" ? OV.lifts[p[1]] : OV.ex[p.slice(1).join("|")];
   return `<span class="tm-wr${(w+rp).length>13?" lg":(w+rp).length>8?" md":""}"><span class="tm-w${ov?" edited":""}" data-tmw="${escAttr(key)}">${esc(w)}</span>${rp?" × "+esc(rp):""}</span>`;
@@ -4436,7 +4439,7 @@ function tmCardOpen(name){
     <div class="sub">${sets}세트 · 수행 ${armWk(e,e.wk)}초 · 휴식 ${restLabel(e)}${e.drop?" · 마지막 드롭세트":""}</div>
     ${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}
     ${g?sec("그립",g.t+(g.cue?"\n▸ "+g.cue:"")):""}
-    ${wu?sec("예열 1세트",wuT(e)):""}
+    ${wu?sec("예열 "+(e.wus||1)+"세트",wuT(e)):""}
     ${sec("랙 · 스테이션",rk)}
     ${TM.date?`<h5>지난 기록</h5>${sHistHTML(TM.tab,e.name,TM.date)}`:""}
     ${sec("메모",String(e.memo||"").split(/\s*\|\|\s*/).filter(Boolean).join("\n\n"))}${sec("대체 종목",e.alt)}</div></div>`;
@@ -4525,13 +4528,13 @@ function tmPaint(){
     const wuW=s.wu&&s.p==="work", inBox=h.includes(`data-tmw="${escAttr(tmKey(s.e))}"`);
     tmSet("tm-meta", inBox ? esc(s.e.mg||"") : s.wt||s.ramp||h||nx&&nx.e!==s.e&&s.p==="rest" ? tmMeta(s.e)
       : wuW ? tmMeta(s.e)+tmWR(s.e,true) : esc(s.e.mg||"")+tmWR(s.e)); }
-  document.getElementById("tm-set").textContent=(s.wu?(s.wn>1?(s.p==="work"?"예열 "+s.wj+" / "+s.wn:"예열 뒤 휴식 · 다음은 "+(s.wj<s.wn?"예열 "+(s.wj+1):"1세트"))
+  document.getElementById("tm-set").textContent=(s.wu?(s.wn>1?(s.p==="work"?"예열 "+s.wj+" / "+s.wn:"예열 뒤 휴식 · 다음은 "+(s.wj<s.wn?"예열 "+(s.wj+1)+" ("+wuS(s.e,s.wj+1)+")":"1세트"))
                                                        :(s.p==="work"?"예열 세트":"예열 뒤 휴식 · 다음은 1세트"))+" · 본세트 "+s.sets
     :s.ramp?"램프 "+s.set+" / "+s.sets+" · 다음은 "+s.e.of.name:"세트 "+s.set+" / "+s.sets)+(s.drop?" · 드롭세트":"");
   /* 예열 — 이 종목 1세트 앞 준비 시간이거나 1세트 중이면 큰 띠로. 다음 종목 예고 줄에도 붙인다 */
   const wuNow = s.wu&&s.p==="work" || s.p==="prep"&&nx&&nx.wu, wuNext = nx&&nx.e!==s.e&&nx.e.wu&&nx.set===1;
   if(wuNow) document.getElementById("tm-set").insertAdjacentHTML("beforeend",
-    `<br><span class="tm-wu">예열 — ${esc(wuT(s.e))}</span>`);
+    `<br><span class="tm-wu">예열 — ${esc(s.wu?wuS(s.e,s.wj):wuT(s.e))}</span>`);
   /* 무릎 경고(2026-11-10) — 그 종목 세트 중 · 세트 사이 휴식 · 그 종목 앞 휴식(다음이 그 종목)이면 노랑 띠 */
   const knE = s.p==="work" ? s.e : (nx ? nx.e : null);
   if(knE&&knE.kn&&!s.wt&&!s.ramp) document.getElementById("tm-set").insertAdjacentHTML("beforeend",
@@ -4555,7 +4558,7 @@ function tmPaint(){
      읊어 주는 내용과 같다. 소리를 껐거나 못 들었을 때의 몫이기도 하다.
      여기 무게도 눌러 고칠 수 있다 — 다음 종목 준비는 쉬는 동안 하는 것이니 */
   tmSet("tm-up", (nx&&nx.e!==s.e)
-    ? "다음 ▸ <b>"+esc(mode==="back"?exName(nx.e):nx.e.name)+"</b>"+((g=>g?' <b style="color:var(--bp)">· 그립 '+esc(g.t)+"</b>":"")(mode==="back"?gripOf(nx.e):null))+"<i>"+tmMeta(nx.e)+" · "+nx.sets+"세트"+(wuNext?'<br><b style="color:var(--sq)">예열 1세트 — '+esc(wuT(nx.e))+'</b>':"")+"</i>"
+    ? "다음 ▸ <b>"+esc(mode==="back"?exName(nx.e):nx.e.name)+"</b>"+((g=>g?' <b style="color:var(--bp)">· 그립 '+esc(g.t)+"</b>":"")(mode==="back"?gripOf(nx.e):null))+"<i>"+tmMeta(nx.e)+" · "+nx.sets+"세트"+(wuNext?'<br><b style="color:var(--sq)">예열 '+(nx.e.wus||1)+'세트 — '+esc(wuT(nx.e))+'</b>':"")+"</i>"
     : !nx ? "마지막 세트"
     : s.p==="prep" ? "이어서 ▸ 운동 "+mmss(nx.t)+" × "+nx.sets+"세트"
     : nx.p==="rest" ? "다음 ▸ 휴식 "+mmss(nx.t)

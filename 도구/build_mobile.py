@@ -1701,6 +1701,8 @@ def build_voice(site, data):
         say.setdefault(w, w)
     # 드롭이 걸린 종목의 마지막 세트 시작에 '운동' 뒤에 붙는 한 마디
     say.setdefault("드롭세트", "드롭 세트")
+    # 2026-12-28 사용자 — 스트렝스 주 무거운 3회 넷의 마지막 세트(앱 sjLast)
+    say.setdefault("마지막 세트 최대 6회", "마지막 세트, 최대 육 회")
     # 2026-10-24 — 예열 1세트 종목 안내 꼬리 · 미세 단계 무게('5 + 핀 + 1' · '8 + 손목 1')를 읽는 토막
     say.setdefault("예열 한 세트 먼저", "예열 한 세트 먼저")
     say.setdefault("예열 두 세트 먼저", "예열 두 세트 먼저")   # 2026-11-29 9일차 딥스 예열 2세트
@@ -3180,6 +3182,11 @@ const escAttr = t => esc(t).replace(/"/g,"&quot;");
 /* 2026-12-13 스쿼트 (3회) — 판정 칸 [무릎 2+](K)를 누른 칸은 그날만 정지 스쿼트 비율 */
 const kneeOn = e => !!(e&&e.kneePct&&e.lift&&logVal(week,e.lift+"S")==="K");
 const pctOf = e => kneeOn(e) ? e.kneePct : e.pct;
+/* 2026-12-28 사용자 "마지막 세트는 6회라고 음성이랑 종목 카드에" — 스트렝스 주 무거운 3회 넷의 마지막 세트는 최대 반복(6회에서 멈춤).
+   무릎 날 · 디로드 주는 최대 반복이 없어 안 나온다 */
+const SJ_MAX="마지막 세트 최대 6회";
+const sjMax = e => !!(e&&e.sj&&LIFT[e.lift]&&!dlOn()&&!kneeOn(e));
+const sjLast = x => !!(x&&x.p==="work"&&!x.wu&&!x.wt&&!x.ramp&&x.set===x.sets&&sjMax(x.e));
 const exW = e => (e.trk&&LIFT[e.lift]) ? (workWeight(e.lift,week)===0 ? "빈 바" : fmt(workWeight(e.lift,week))+"kg")
   : ((e.lo||e.pct)&&e.lift&&LIFT[e.lift])
   ? fmt(Math.max(20, e.pct ? Math.round(workWeight(e.lift,week)*pctOf(e))
@@ -3236,7 +3243,7 @@ function exHTML(e,prefix,sets,timed){
   const gp = mode==="back" ? gripOf(e) : null;
   return `<article class="ex"><div class="ex-h">
       <div class="ex-n num">${e.n}</div>
-      <div class="ex-t"><h4>${esc(gp&&e.gname?e.gname:e.name)}${bnT(e)}</h4>${gp?`<div class="grip">그립 · ${esc(gp.t)} <i>(회전 ${gp.n})</i></div>${gp.cue?`<div class="grip cue">▸ ${esc(gp.cue)}</div>`:""}`:""}${e.cv&&e.cvf?(e.cvs==="on"?"":`<div class="grip">${e.cvf-1}사이클까지 <i>(${e.cvf}사이클부터 ${esc(e.cv.on.name)})</i></div>`):e.cv&&ALT_ON?`<div class="grip">사이클 교대 · ${ALT_ON==="odd"?"홀수":"짝수"} 사이클 <i>(다음 사이클은 ${esc(e.cv[ALT_ON==="odd"?"even":"odd"].name)})</i></div>`:""}${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}${e.fb&&e.fbOn?`<div class="grip">${esc(e.fb.d)}일차 보충 · ${e.fbSame?"이번":"지난"} 사이클${e.fbR>=1?"("+e.fbR+")":""} ${esc(e.fb.d)}일차 기록 없음 → 오늘 여기서 ${e.fb.s}세트</div>`:""}${e.wu?`<div class="grip" style="color:var(--sq)">예열 · ${esc(wuT(e,key))}</div>`:""}<div class="mg">${esc(e.mg)}${e.ind?` · 간접 ${esc(e.ind)}`:""}${e.ss?` · <b class="ss">슈퍼세트 ${esc(e.ss)}</b>`:""}${e.drop?` · <b class="drop">마지막 세트 드롭</b>`:""}${e.wu?` · <b class="wu">예열 ${e.wus||1}세트</b>`:""}</div></div>
+      <div class="ex-t"><h4>${esc(gp&&e.gname?e.gname:e.name)}${bnT(e)}</h4>${gp?`<div class="grip">그립 · ${esc(gp.t)} <i>(회전 ${gp.n})</i></div>${gp.cue?`<div class="grip cue">▸ ${esc(gp.cue)}</div>`:""}`:""}${e.cv&&e.cvf?(e.cvs==="on"?"":`<div class="grip">${e.cvf-1}사이클까지 <i>(${e.cvf}사이클부터 ${esc(e.cv.on.name)})</i></div>`):e.cv&&ALT_ON?`<div class="grip">사이클 교대 · ${ALT_ON==="odd"?"홀수":"짝수"} 사이클 <i>(다음 사이클은 ${esc(e.cv[ALT_ON==="odd"?"even":"odd"].name)})</i></div>`:""}${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}${e.fb&&e.fbOn?`<div class="grip">${esc(e.fb.d)}일차 보충 · ${e.fbSame?"이번":"지난"} 사이클${e.fbR>=1?"("+e.fbR+")":""} ${esc(e.fb.d)}일차 기록 없음 → 오늘 여기서 ${e.fb.s}세트</div>`:""}${e.wu?`<div class="grip" style="color:var(--sq)">예열 · ${esc(wuT(e,key))}</div>`:""}<div class="mg">${esc(e.mg)}${e.ind?` · 간접 ${esc(e.ind)}`:""}${e.ss?` · <b class="ss">슈퍼세트 ${esc(e.ss)}</b>`:""}${e.drop?` · <b class="drop">마지막 세트 드롭</b>`:""}${sjMax(e)?` · <b class="drop">${SJ_MAX}</b>`:""}${e.wu?` · <b class="wu">예열 ${e.wus||1}세트</b>`:""}</div></div>
       <div class="ex-p"><b class="num">${n} × ${esc(e.r)}</b><span class="num ex-w ${wEd?'edited':''}"${wAttr}>${esc(w)}</span></div></div>
     ${e.wk?`<div class="ex-go"><button class="tm-go" data-tm="${escAttr(e.name)}">&#9654; 타이머<b>${armWk(e,e.wk)}초${armWk(e,e.wk)!==e.wk?` (${gp&&gp.arm}${gp&&gp.arm==="원암"?" · 좌우":""})`:""} · 휴식 ${restLabel(e)}${e.drop?` · 드롭 +${e.drop}초`:""}</b></button><span class="tm-none wk-ed${OVT[key]?" edited":""}" data-wkkey="${escAttr(key)}">수행 ${e.wk}초 &#9998;</span></div>`
       :timed?`<div class="ex-go"><span class="tm-none">타이머 없음 — 엑셀 G·H열(수행 초 · 휴식 초)이 비어 있다</span></div>`:""}
@@ -4378,14 +4385,16 @@ function tmCueAt(kind,wall,idx){
                      /* 드롭이 걸린 마지막 세트 — '운동' 뒤에 '드롭세트'를 잇는다.
                         실패 뒤 쉬지 않고 무게를 내려 이어가라는 뜻이다 */
                      const seg=TM&&TM.st[idx];
-                     if(seg&&seg.drop) say=tmSayAll(["드롭세트"],at+.35+VAFTER+tmDur("work")+VPAUSE); }
+                     if(seg&&seg.drop) say=tmSayAll(["드롭세트"],at+.35+VAFTER+tmDur("work")+VPAUSE);
+                     else if(sjLast(seg)) say=tmSayAll([SJ_MAX],at+.35+VAFTER+tmDur("work")+VPAUSE); }
   else if(kind==="rest"){ const beep=.22+.15;   /* 두 번째 삐 소리가 끝나는 시각 */
                           n.push(tmTone(660,.15,.5,at)); n.push(tmTone(660,.15,.5,at+.22));
                           n.push(tmSay("rest",at+beep+VAFTER));
                           /* 다음이 새 종목이면 휴식 시작에 한 번 읊는다 —
                              쉬는 동안 옮겨 갈 기구와 무게를 미리 알라고 */
                           const off=beep+VAFTER+tmDur("rest")+.5;
-                          say=tmNextSay(idx,at+off,off); }
+                          /* 스트렝스 마지막 세트 앞 휴식 — 들기 전에 미리 알린다 */
+                          say=TM&&sjLast(TM.st[idx+1])&&TM.st[idx].e===TM.st[idx+1].e ? tmSayAll([SJ_MAX],at+off) : tmNextSay(idx,at+off,off); }
   else if(kind==="prep"){ n.push(tmTone(784,.12,.4,at)); n.push(tmSay("prep",at+.12+VAFTER)); }
   /* 카운트다운은 두 단이다. 리드 시작에 낮고 긴 소리로 한 번 알리고(준비 시작),
      그 뒤로는 조용한 딸깍이 이어지다가, 마지막 3초만 높고 또렷해진다.
@@ -4526,7 +4535,7 @@ function tmCardOpen(name){
   el.innerHTML=`<div class="tmc" role="dialog" aria-label="종목 카드"><div class="tmc-top"><b id="tmc-t"></b><button data-tmcx="1">닫기</button></div><div class="tmc-in">
     <h4>${esc(g?exName(e):e.name)}${bnT(e)}</h4><div class="mg">${esc(e.mg||"")}</div>
     ${tmWR(e).replace(/ data-tmw="[^"]*"/,"").replace(/class="tm-w( edited)?"/,"")}
-    <div class="sub">${sets}세트 · 수행 ${armWk(e,e.wk)}초 · 휴식 ${restLabel(e)}${e.drop?" · 마지막 드롭세트":""}</div>
+    <div class="sub">${sets}세트 · 수행 ${armWk(e,e.wk)}초 · 휴식 ${restLabel(e)}${e.drop?" · 마지막 드롭세트":""}${sjMax(e)?" · <b>"+SJ_MAX+"</b>":""}</div>
     ${e.kn?`<div class="kn">⚠ ${esc(e.kn)}</div>`:""}
     ${g?sec("그립",g.t+(g.cue?"\n▸ "+g.cue:"")):""}
     ${wu?sec("예열 "+(e.wus||1)+"세트",wuT(e)):""}
@@ -4620,7 +4629,7 @@ function tmPaint(){
       : wuW ? tmMeta(s.e)+tmWR(s.e,true) : esc(s.e.mg||"")+tmWR(s.e)); }
   document.getElementById("tm-set").textContent=(s.wu?(s.wn>1?(s.p==="work"?"예열 "+s.wj+" / "+s.wn:"예열 뒤 휴식 · 다음은 "+(s.wj<s.wn?"예열 "+(s.wj+1)+" ("+wuS(s.e,s.wj+1)+")":"1세트"))
                                                        :(s.p==="work"?"예열 세트":"예열 뒤 휴식 · 다음은 1세트"))+" · 본세트 "+s.sets
-    :s.ramp?"램프 "+s.set+" / "+s.sets+" · 다음은 "+s.e.of.name:"세트 "+s.set+" / "+s.sets)+(s.drop?" · 드롭세트":"");
+    :s.ramp?"램프 "+s.set+" / "+s.sets+" · 다음은 "+s.e.of.name:"세트 "+s.set+" / "+s.sets)+(s.drop?" · 드롭세트":sjLast(s)?" · 최대 6회":"");
   /* 예열 — 이 종목 1세트 앞 준비 시간이거나 1세트 중이면 큰 띠로. 다음 종목 예고 줄에도 붙인다 */
   const wuNow = s.wu&&s.p==="work" || s.p==="prep"&&nx&&nx.wu, wuNext = nx&&nx.e!==s.e&&nx.e.wu&&nx.set===1;
   if(wuNow) document.getElementById("tm-set").insertAdjacentHTML("beforeend",
@@ -4652,7 +4661,7 @@ function tmPaint(){
     : !nx ? "마지막 세트"
     : s.p==="prep" ? "이어서 ▸ 운동 "+mmss(nx.t)+" × "+nx.sets+"세트"
     : nx.p==="rest" ? "다음 ▸ 휴식 "+mmss(nx.t)
-    : "다음 ▸ "+nx.set+"세트째"+(nx.drop?" · 드롭세트 — 내릴 무게 준비":""));
+    : "다음 ▸ "+nx.set+"세트째"+(nx.drop?" · 드롭세트 — 내릴 무게 준비":sjLast(nx)?" · "+SJ_MAX:""));
 }
 /* ±15초는 이번 세션에서 이 종목의 남은 세트(지금 세트 포함)에만 건다. 계속 쓰려면 '저장' —
    그때 폰 덮어쓰기(OVT)에 들어가고, 다음 세션부터 그 시간으로 시작한다 */

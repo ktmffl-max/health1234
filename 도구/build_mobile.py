@@ -2634,7 +2634,7 @@ function rackKind(name){
   name=rackKey(name);
   if(!name) return null;
   if(RK_BAR.has(name) || /스미스/.test(name)) return ["j","sf"];
-  if(/^케이블 로우/.test(name)) return null;   /* 2026-12-28 사용자 — 케이블 로우는 전용 기구라 스테이션 번호 없음 */
+  if(/^(케이블 로우|랫풀다운)/.test(name)) return null;   /* 2026-12-28 사용자 — 케이블 로우 · 랫풀다운은 전용 기구라 스테이션 번호 없음 */
   if(RK_CABLE.test(name)) return ["st"];
   return null;
 }

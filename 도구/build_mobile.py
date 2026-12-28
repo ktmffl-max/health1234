@@ -722,6 +722,10 @@ def wu_row(ws, wsf, r, C):
         return {"of": of, "kind": "ramp", "items": items}
     m = WU_HOW.match(s(g("메모")))
     t = (m.group(2) if m else WU_DEFAULT).replace("본세트 무게의 50%", "{50%}").replace("홀드 무게의 50%", "{50%}")
+    m3 = re.fullmatch(r"본세트의 (\d+)% × (\d+) → (\d+)% × (\d+) → (\d+)% × (\d+) \((덤벨|케이블)\)", t)
+    if m3:      # 2026-12-28 측면 웜업 3단계 — 앱이 지금 무게로 계산(d = 있는 덤벨만 · u = 본세트보다 무겁게)
+        q = "d" if m3.group(7) == "덤벨" else ""
+        t = " → ".join(f"{{{m3.group(i)}%{q}{'u' if i == 5 else ''}}} × {m3.group(i + 1)}" for i in (1, 3, 5))
     return {"of": re.sub(r"\s*예열$", "", name), "kind": "pre", "t": t, "s": int(num(g("세트"), 1)) or 1,
             "wk": int(num(g("수행(초)"))), "rt": int(num(g("휴식(초)")))}
 
@@ -3163,11 +3167,16 @@ function pctRampHTML(e,prefix,n){
     </div>`;
 }
 /* 예열 글자 (2026-11-15) — {50%} 같은 칸을 그 종목 지금 무게(폰 덮어쓰기 포함)의 kg으로. 무게가 숫자가 아니면 % 그대로 */
+const NO_DB=new Set([5,9,11,13,15]);   /* 2026-12-28 사용자 — 헬스장에 없는 덤벨(엑셀 웜업 줄 수식과 같은 규칙: 한 칸 위로 · 본세트 무게에 닿으면 아래로) */
 function wuT(e,key){
   const t=e.wut||"{50%} × 6~8"; if(t.indexOf("{")<0) return t;
   /* 카드와 같은 무게 — 폰 덮어쓰기 > 추적 · 증량표 무게(exW) */
-  const o=OV.ex[key||(mode+"|"+tab+"|"+e.name)], w=parseFloat(String(o&&!e.trk?o.w:exW(e)));
-  return t.replace(/\{(\d+)%\}/g,(m,p)=>(w>0)?Math.max(1,Math.round(w*p/100))+"kg":p+"%");
+  const o=OV.ex[key||(mode+"|"+tab+"|"+e.name)], s=String(o&&!e.trk?o.w:exW(e));
+  /* 2026-12-28 '4 + 손목 1' = 5 · '8 + 핀 + 1' = 9(핀은 안 잼) */
+  const w=s.split("+").reduce((a,x,i)=>a+(i?parseFloat(x.replace(/[^\d.]/g,""))||0:parseFloat(x)),0);
+  return t.replace(/\{(\d+)%(d?)(u?)\}/g,(m,p,d,u)=>{ if(!(w>0)) return p+"%";
+    let v=Math.max(1,Math.round(+(w*p/100).toFixed(6))); if(u) v=Math.max(v,Math.floor(w)+1);
+    if(d&&NO_DB.has(v)) v+=!u&&v+1>=w?-1:1; return v+"kg"; });
 }
 /* 2026-12-28 예열이 여러 단계('2kg × 15 → 4kg × 10 → 6kg × 5' · 그날 첫 측면)면 그 단계만. 단계 수와 예열 세트 수가 다르면 전체 글 */
 function wuS(e,j){ const t=wuT(e), a=t.split(" → "); return e.wus>1&&a.length===e.wus&&j>=1&&j<=a.length?a[j-1]:t; }

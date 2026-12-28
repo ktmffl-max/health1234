@@ -736,7 +736,7 @@ def wu_row(ws, wsf, r, C):
             sys.exit(f"[중단] {ws.title} {r}행 '{name}' — 램프 무게 칸 수식을 못 읽었습니다: {f[:60]!r}")
         return {"of": of, "kind": "ramp", "items": items}
     m = WU_HOW.match(s(g("메모")))
-    t = (m.group(2) if m else WU_DEFAULT).replace("본세트 무게의 50%", "{50%}").replace("홀드 무게의 50%", "{50%}")
+    t = (m.group(2) if m else WU_DEFAULT).replace("본세트 무게의 50% (덤벨)", "{50%d}").replace("본세트 무게의 50%", "{50%}").replace("홀드 무게의 50%", "{50%}")
     m3 = re.fullmatch(r"본세트의 (\d+)% × (\d+) → (\d+)% × (\d+) → (\d+)% × (\d+) \((덤벨|케이블)\)", t)
     if m3:      # 2026-12-28 측면 웜업 3단계 — 앱이 지금 무게로 계산(d = 있는 덤벨만 · u = 본세트보다 무겁게)
         q = "d" if m3.group(7) == "덤벨" else ""

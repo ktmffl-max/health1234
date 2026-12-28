@@ -349,6 +349,21 @@ SPLIT = {
         "하이로우 머신": {"o": 0, "ss": "", "tr": 20, "lo": 45},
         "리버스 펙덱": {"o": 1, "ss": "", "tr": 30, "lo": 30}}),
 }
+# 2026-12-28 사용자 "월 · 금 랫풀다운에 버튼" — 기구에 사람이 있으면 그 자리에서 다른 종목으로(그날만 · 앱 swToggle).
+# {(요일, 종목): 바꿀 종목}. 세트 · 횟수 · 휴식 · 짝은 그대로 · 기록은 새 이름으로 따로. 그립은 그날 그립 앞 글자로 짝짓는다.
+# ref = 참고 기록으로 보여 줄 종목(수요일 풀업 · 같은 그립). w = 보조 무게(수 6~8회가 50 → 10~12회라 보조를 늘린 55 · 첫날 맞춤)
+SWAP_PULL = {
+    "name": "어시스트 풀업 (랫풀다운 대신)", "w": "55", "mic": MICRO.get("풀업 (어시스트 가능)"),
+    "wut": "보조 많이 걸고 × 6~8", "alt": "랫풀다운",
+    "memo": "랫풀다운에 사람이 있을 때 · 세트 · 횟수 · 쉬는 시간은 랫풀다운 그대로(10~12회). 무게 칸 = 보조 무게 — 숫자가 클수록 쉽다. "
+            "10~12회가 안 나오면 보조를 늘리고, 모든 세트 12회면 줄인다. 맨 아래에서 팔을 끝까지 펴고 어깨가 올라가게 늘린 다음 당긴다. "
+            "오른쪽 앞 어깨가 불편하면 패럴렐로.",
+    "ref": "풀업 (어시스트 가능)",
+    "grips": {"언더": ("친업 (언더)", "손바닥이 나를 향하게 · 어깨너비"),
+              "뉴트럴": ("패럴렐 (뉴트럴)", "손바닥 마주 보게 · 팔꿈치 45°"),
+              "오버": ("오버", "어깨너비보다 살짝 넓게 · 어깨가 불편하면 패럴렐로")},
+}
+SWAP = {("월", "랫풀다운"): SWAP_PULL, ("금", "랫풀다운"): SWAP_PULL}
 # 2026-12-28 사용자 — 목 카프 5 ↔ 손등 아래 3(1~3라운드) · 손등 위 2(4~5라운드). 묶음 안에서 늦게 들어오는 종목 {(요일, 종목): 앞에 비울 라운드 수}
 SS_FROM = {("목", "시티드 리스트 컬(손등 위)"): 3}
 WU_DEFAULT = "{50%} × 6~8"   # 2026-11-15 사용자 — 앱이 늘 그 종목 지금 무게로 kg 계산(wuT)
@@ -1643,7 +1658,9 @@ def build_voice(site, data):
     for src in ("home", "back"):
         for day in data.get(src, {}).values():
             # 사이클 종목 교대 — 오늘 안 얹힌 쪽 이름도 미리 굽는다(앱이 사이클마다 바꿔 읽는다)
-            for e in [x for e0 in all_ex(day) for x in [e0] + list((e0.get("cv") or {}).values())]:
+            for e in [x for e0 in all_ex(day) for x in [e0] + list((e0.get("cv") or {}).values()) + ([dict(e0, **e0["sw"]["b"])] if e0.get("sw") else [])]:
+                for g in ((e.get("grip") or {}).get("g") or []):
+                    say.setdefault("그립:" + g, say_grip(g))
                 if e.get("gname"):
                     say.setdefault(e["gname"], voice_build.say_name(e["gname"]))
                 for raw, fn in ((e.get("name") or "", voice_build.say_name),
@@ -1795,6 +1812,18 @@ def build(xlsx_path, out_path):
                 if "원암" in name or name in ONEARM_BASE:   # 시트 수행 초가 원암(좌우) 기준인 종목
                     e["grip"]["b"] = 1
                 e["gname"] = grip_display_name(name)
+                wd = "월화수목금토일"[(int(d) - 1) % 7]
+                q = SWAP.get((wd, name))
+                if q:                                   # 2026-12-28 바꾸기 버튼 — b = 바뀐 뒤 덮어쓸 칸
+                    gs = []
+                    for x in grips:
+                        hit2 = [v for k, v in q["grips"].items() if x.startswith(k)]
+                        if not hit2:
+                            sys.exit(f"[중단] 바꾸기 버튼 '{d}일차 {name}' — 그립 '{x}'에 맞는 '{q['name']}' 그립이 없습니다(SWAP).")
+                        gs.append(hit2[0])
+                    e["sw"] = {"k": wd, "ref": q["ref"], "b": {
+                        "name": q["name"], "gname": q["name"], "w": q["w"], "mic": q["mic"], "wut": q["wut"], "alt": q["alt"],
+                        "memo": q["memo"], "grip": {"p": per, "g": [x[0] for x in gs], "c": [x[1] for x in gs]}}}
     # 사이클 종목 교대(2026-11-02) — 교대표 종목을 일차 시트 종목 자리에 붙인다. 앱이 오늘 사이클로 한쪽을 얹는다
     alts = parse_cycle_alt(wb, wbf)
     data["cycAlt"] = [[a["day"], a["base"], a["v"]["name"], a["side"], a["from"]] for a in alts]
@@ -2497,7 +2526,8 @@ function applyOrd(){
 applyOrd();
 /* 오늘 안 얹힌 쪽 이름의 덮어쓰기(수행 초 등)는 지우지 않는다 — 다음 사이클에 다시 쓴다 */
 function altIdle(key){
-  const p=key.split("|"); if(p[0]!=="back"||!ALT_ON) return false;
+  const p=key.split("|"); { const y=p[0]==="back"&&D.back[p[1]]; if(y&&!y.rest&&(y.ex||[]).concat(y.groups?y.groups.reduce((a,g)=>a.concat(g[1]),[]):[]).some(e=>e.sw&&e.sw.b.name===p[2])) return true; }   /* 2026-12-28 바꾼 종목 무게는 늘 보관 */
+  if(p[0]!=="back"||!ALT_ON) return false;
   const day=D.back[p[1]]; if(!day||day.rest) return false;
   const oth=e=>e.cvf?(e.cvs==="on"?"off":"on"):(ALT_ON==="odd"?"even":"odd");
   return (day.ex||[]).concat(day.groups?day.groups.reduce((a,g)=>a.concat(g[1]),[]):[])
@@ -2634,7 +2664,7 @@ function rackKind(name){
   name=rackKey(name);
   if(!name) return null;
   if(RK_BAR.has(name) || /스미스/.test(name)) return ["j","sf"];
-  if(/^(케이블 로우|랫풀다운)/.test(name)) return null;   /* 2026-12-28 사용자 — 케이블 로우 · 랫풀다운은 전용 기구라 스테이션 번호 없음 */
+  if(/^(케이블 로우|랫풀다운|어시스트 풀업)/.test(name)) return null;   /* 2026-12-28 사용자 — 케이블 로우 · 랫풀다운은 전용 기구라 스테이션 번호 없음 */
   if(RK_CABLE.test(name)) return ["st"];
   return null;
 }
@@ -2728,7 +2758,7 @@ function syncMark(date){ if(SDIRTY.indexOf(date)<0) SDIRTY.push(date); syncSaveS
 function sTags(day,round,names){
   const out={}, d=D.back&&D.back[day]; if(!d||d.rest||round==null) return out;
   const sv=VIEW_R; VIEW_R=round; reAlt();
-  try{ names.forEach(n=>{ const e=allEx(d).find(x=>x.name===n); if(!e) return;
+  try{ names.forEach(n=>{ const e=allEx(d).find(x=>x.name===n)||swFind(d,n); if(!e) return;
     const t=[]; const g=e.grip?gripOf(e):null; if(g&&g.t) t.push(g.t); else if(e.ftag) t.push(e.ftag);
     if((e.cv&&e.s===7&&/한계/.test(e.r||""))||e.fst) t.push("FST-7");
     if(t.length) out[n]=t.join(" · "); }); }
@@ -2744,7 +2774,7 @@ const TAGC={};
 function tagsFor(day,round){
   const k=day+"|"+round; if(TAGC[k]) return TAGC[k];
   const d=D.back&&D.back[day]; if(!d||d.rest||round==null) return (TAGC[k]={});
-  return (TAGC[k]=sTags(day,round,allEx(d).map(e=>e.name)));
+  return (TAGC[k]=sTags(day,round,allEx(d).map(e=>e.name).concat(swNames(d))));
 }
 /* (2026-12-26부터 지난번은 같은 요일만 — 아래 sFind. 꼬리표 규칙은 그대로) 2026-12-14 14일 루틴 — 지난번은 일차와 상관없이 같은 이름 + 같은 꼬리표(그립 · FST-7)의 가장 최근 기록(사용자 2026-12-13).
    14일 시작(D.progStart) 전 기록은 v22 일차 · 사이클이라 꼬리표를 지금 시트로 다시 셀 수 없다 — 빌드가 세트기록.csv에서
@@ -2781,11 +2811,13 @@ const wdNm = d => "월화수목금토일"[wdIx(d)]||"";
 function sFind(day,name,date,k,ref){
   const c=cycDayOf(date), cur=tagKey(c?(tagsFor(day,c.round)[name]||""):""), out=[];
   const al=D.histAlias&&D.histAlias[name];   /* 2026-12-19 v24 — 이름이 바뀐 종목은 옛 이름 + 옛 꼬리표 기록도 */
+  const sw=ref&&D.back[day]?allEx(D.back[day]).find(e=>e.sw&&e.sw.b.name===name):null;   /* 2026-12-28 바꾼 종목의 참고 = 수요일 풀업(같은 그립) */
   Object.keys(SETS).filter(d=>d<date).sort().reverse().some(d=>{
     const x=SETS[d], has=L=>L.some(y=>Object.keys(y).length), same=!isOldD(d)&&wdIx(x.day)===wdIx(day);
     if(same===!!ref) return false;
     let L=(x.ex&&x.ex[name])||[], nm=name, want=cur;
     if(!has(L)&&al){ L=(x.ex&&x.ex[al[0]])||[]; nm=al[0]; want=tagKey(al[1]); }
+    if(!has(L)&&sw){ L=(x.ex&&x.ex[sw.sw.ref])||[]; nm=sw.sw.ref; }
     if(!has(L)) return false;
     if(tagKey(recTag(d,nm))!==want) return false;
     out.push({date:d, round:x.round, dl:!!x.dl, day:String(x.day), old:isOldD(d), sets:L, e1:sE1(L)}); return out.length>=k; });
@@ -3163,6 +3195,7 @@ function exHTML(e,prefix,sets,timed){
       <div class="ex-p"><b class="num">${n} × ${esc(e.r)}</b><span class="num ex-w ${wEd?'edited':''}"${wAttr}>${esc(w)}</span></div></div>
     ${e.wk?`<div class="ex-go"><button class="tm-go" data-tm="${escAttr(e.name)}">&#9654; 타이머<b>${armWk(e,e.wk)}초${armWk(e,e.wk)!==e.wk?` (${gp&&gp.arm}${gp&&gp.arm==="원암"?" · 좌우":""})`:""} · 휴식 ${restLabel(e)}${e.drop?` · 드롭 +${e.drop}초`:""}</b></button><span class="tm-none wk-ed${OVT[key]?" edited":""}" data-wkkey="${escAttr(key)}">수행 ${e.wk}초 &#9998;</span></div>`
       :timed?`<div class="ex-go"><span class="tm-none">타이머 없음 — 엑셀 G·H열(수행 초 · 휴식 초)이 비어 있다</span></div>`:""}
+    ${e.sw&&mode==="back"?swBtn(e)+swDone(e):""}
     ${e.sp&&e.sp.o===0&&mode==="back"?spBtn(e.sp):""}
     ${rackHTML(e)}
     ${pctRampHTML(e,prefix,n)}
@@ -3240,6 +3273,9 @@ if(D.dayLab) for(const d in (D.back||{})){ const day=D.back[d]; if(!day||day.res
       if((EX_LINK[a]=EX_LINK[a]||[]).indexOf(b)<0) EX_LINK[a].push(b);
       if(OV.ex[a]&&!OV.ex[b]&&OV.ex[a].base===xb.w){ OV.ex[b]={w:OV.ex[a].w, base:xb.w}; saveOV(); }
       if(OVT[a]&&!OVT[b]&&xb.wk0&&OVT[a].base===xb.wk0){ OVT[b]={wk:OVT[a].wk, base:xb.wk0}; xb.wk=OVT[a].wk; saveOVT(); } }); } }
+/* 2026-12-28 바꾼 종목도 같은 요일 날끼리 무게를 같이 고친다 */
+for(const d in (D.back||{})){ const y=D.back[d]; if(!y||y.rest) continue; (y.ex||[]).concat(y.groups?y.groups.reduce((a,g)=>a.concat(g[1]),[]):[]).forEach(e=>{ if(!e.sw) return;
+  for(const t in D.back) if(t!==d&&(t-1)%7===(d-1)%7){ const a="back|"+d+"|"+e.sw.b.name; (EX_LINK[a]=EX_LINK[a]||[]).push("back|"+t+"|"+e.sw.b.name); } }); }
 function setExW(key,v){
   const e=exByKey(key); if(!e) return;
   [key].concat(EX_LINK[key]||[]).forEach(k=>{ const x=exByKey(k); if(!x) return;
@@ -4528,7 +4564,7 @@ function tmPaint(){
   const gNow = mode==="back" ? gripOf(s.e) : null;
   document.getElementById("tm-name").innerHTML=esc(gNow?exName(s.e):s.e.name)+(s.wt?"":`<span class="tm-i">i</span>`)+(gNow?`<span class="tm-grip">그립 · ${esc(gNow.t)}</span>${gNow.cue?`<span class="tm-cue">▸ ${esc(gNow.cue)}</span>`:""}`:"");
   { let j=TM.i; while(j<TM.st.length&&TM.st[j].p!=="work") j++;
-    const el=document.getElementById("tm-sp"), nw=TM.st[j], sp=s.wt?null:s.p!=="work"&&nw&&nw.e.sp||s.e.sp||nw&&nw.e.sp, h=sp?spBtn(sp):"";
+    const el=document.getElementById("tm-sp"), nw=TM.st[j], sp=s.wt?null:s.p!=="work"&&nw&&nw.e.sp||s.e.sp||nw&&nw.e.sp, swE=s.wt?null:[nw&&nw.e,s.e].concat(s.G?s.G.m:[]).find(e=>e&&e.sw), h=(swE?swBtn(swE):"")+(sp?spBtn(sp):"");
     if(el.dataset.h!==h){ el.innerHTML=h; el.dataset.h=h; } }
   { const el=document.getElementById("tm-ss"), h=tmSsHTML(); if(el.dataset.h!==h&&!el.querySelector("input")){ el.innerHTML=h; el.dataset.h=h; }
     /* 칸이 없으면(혼자 하는 종목) 이름 아래에 무게 × 횟수를 크게 · 칸이 있으면 부위만(무게는 칸에) */
@@ -4917,6 +4953,37 @@ function applySp(){
       if(!e.sp0) e.sp0={ss:e.ss,rt:e.rt,rl:e.rl};
       if(spOn(e.sp.g)){ e.ss=e.sp.ss; e.rt=e.sp.rs; e.rl=null; } else Object.assign(e,e.sp0); }); }
 }
+/* ── 종목 바꾸기 (2026-12-28 사용자) — 월 · 금 랫풀다운에 사람이 있으면 어시스트 풀업으로. e.sw={k 요일, ref 참고 종목, b 덮어쓸 칸}.
+   그날만(12시간) · 같은 요일 날은 같이 바뀐다. 도는 타이머에선 끝낸 세트(기록했거나 쉬는 중)는 옛 이름 사본으로 묶어 두고 남은 세트만 바꾼다 */
+const SWK="wk-swap";
+let SWT={}; try{ const o=JSON.parse(localStorage.getItem(SWK)||"null"); if(o&&typeof o==="object") SWT=o; }catch(e){}
+const swOn=k=>SWT[k]>0&&(!!TM||Date.now()-SWT[k]<SP_MS);
+function applySw(){
+  for(const k in SWT) if(!swOn(k)) delete SWT[k];
+  for(const t in (D.back||{})){ const d=D.back[t]; if(!d||d.rest) continue;
+    allEx(d).forEach(e=>{ if(!e.sw) return;
+      if(!e.sw.a){ e.sw.a={}; for(const f in e.sw.b) e.sw.a[f]=e[f]; }
+      Object.assign(e,swOn(e.sw.k)?e.sw.b:e.sw.a); }); }
+}
+/* 그 날에서 이름으로 — 지금 안 얹힌 쪽도(지난 기록 꼬리표용) */
+function swFind(d,n){ for(const e of allEx(d)) if(e.sw&&e.sw.a){ if(e.sw.a.name===n) return Object.assign({},e,e.sw.a); if(e.sw.b.name===n) return Object.assign({},e,e.sw.b); } return null; }
+const swNames=d=>allEx(d).reduce((a,e)=>e.sw&&e.sw.a?a.concat([e.sw.a.name,e.sw.b.name]):a,[]);
+const swBtn=e=>{ const k=e.sw.k, a=(e.sw.a||e).name; return `<button class="sp-go" data-swap="${k}">${swOn(k)?`지금 어시스트 풀업 — <b>${esc(a)}으로 되돌리기</b>`:`${esc(a)}에 사람이 있으면 — <b>풀업으로 바꾸기</b>`}</button>`; };
+/* 카드 — 다른 쪽 이름으로 이미 적은 세트가 있으면 한 줄로 */
+function swDone(e){ if(!e.sw||!e.sw.a||!D.back[tab]) return ""; const o=e.name===e.sw.a.name?e.sw.b.name:e.sw.a.name, L=sGet(logDateFor(tab),o);
+  return L.some(x=>x.ok||x.r)?`<div class="sl-prev"><b>오늘 ${esc(o)}</b> ${L.map(sCellTxt).map(esc).join(" · ")}</div>`:""; }
+function swToggle(k){
+  if(TM){ const i=TM.i, C=new Map();
+    TM.st.forEach((x,j)=>{ const e=x.e; if(!e||!e.sw||e.sw.k!==k||e.swF||x.ramp||x.wt||j>i) return;
+      if(j===i&&(x.p==="prep"||x.wu)) return;
+      if(j===i&&x.p==="work"){ const s=TM.date?sGet(TM.date,e.name)[x.set-1]:null; if(!(s&&(s.ok||s.r))) return; }
+      if(!C.has(e)) C.set(e,Object.assign({},e,{swF:1})); x.e=C.get(e); }); }
+  if(swOn(k)) delete SWT[k]; else SWT[k]=Date.now();
+  try{ localStorage.setItem(SWK,JSON.stringify(SWT)); }catch(e){}
+  applySw(); if(TM) tmCardClose();
+  render();
+  if(TM){ document.getElementById("tm-ss").dataset.h="?"; tmLeft=-1; tmPaint(); if(TM.run) tmSchedule(); }
+}
 const spBtn=p=>{ const c=["둘","셋","넷"][p.n-2]; return `<button class="sp-go" data-split="${p.g}">${spOn(p.g)?`지금 ${esc(p.t)} — <b>${c} 다 묶기</b>`:`지금 ${c} 묶음 — <b>나누기</b> (${esc(p.t)})`}</button>`; };
 function spToggle(g){
   if(spOn(g)) delete SPT[g]; else SPT[g]=Date.now();
@@ -4974,7 +5041,7 @@ function tmRegroup(gid){
   if(TM.run) tmSchedule();
 }
 function reAlt(){
-  applySp();
+  applySp(); applySw();
   if(applyAlt()) altEach((e,d)=>{ e.wk0=e.wk; const o=OVT["back|"+d+"|"+e.name]; if(o&&o.base===e.wk0) e.wk=o.wk; });
   applyOrd();
   applyFb();
@@ -5120,7 +5187,7 @@ tmMuteBtn.onclick=()=>{
 /* 두 줄 다 tmPaint가 매번 새로 그리므로 개별 onclick은 붙자마자 사라진다 */
 document.getElementById("tm").addEventListener("click",ev=>{
   if(ev.target.id==="tm-card"||ev.target.closest("[data-tmcx]")) return tmCardClose();
-  { const sb=ev.target.closest("[data-split]"); if(sb) return spToggle(sb.dataset.split); }
+  { const sb=ev.target.closest("[data-split]"); if(sb) return spToggle(sb.dataset.split); const w=ev.target.closest("[data-swap]"); if(w) return swToggle(w.dataset.swap); }
   const el=ev.target.closest("[data-tmw]");
   if(el) return tmEditW(el);
   /* 무게 칸은 고치기, 나머지 줄 · 큰 종목 이름은 카드 */
@@ -5172,6 +5239,7 @@ function slChange(ev,a){
 }
 const appEl=document.getElementById("app");
 appEl.addEventListener("click",ev=>{ const sb=ev.target.closest("[data-split]"); if(sb) return spToggle(sb.dataset.split);
+  const w=ev.target.closest("[data-swap]"); if(w) return swToggle(w.dataset.swap);
   if(slClick(ev,"sl")) ev.preventDefault(); });
 appEl.addEventListener("change",ev=>{ slChange(ev,"sl"); });
 appEl.addEventListener("keydown",ev=>{ if(ev.key==="Enter"&&ev.target.dataset&&ev.target.dataset.sl) ev.target.blur(); });

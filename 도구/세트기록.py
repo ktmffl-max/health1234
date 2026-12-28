@@ -271,6 +271,8 @@ def _app_ex():
             for k, v in (e.get("cv") or {}).items():
                 if isinstance(v, dict) and v.get("name") and v["name"] != e.get("name"):
                     L.append(dict(v, s=e.get("s")))
+            if e.get("sw"):   # 2026-12-28 바꾸기 버튼(랫풀다운 → 어시스트 풀업) — 바꾼 종목도 그 요일 시트에
+                L.append(dict(e, **e["sw"]["b"]))
         out[d] = L
     return out
 

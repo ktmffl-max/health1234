@@ -3021,7 +3021,7 @@ function setLogHTML(e,n){
   if(mode!=="back"||!n||!D.back[tab]) return "";
   const date=logDateFor(tab), pw=tmW(e);
   return sHistHTML(tab,e.name,date)+`<details class="slog" data-sn="${escAttr(e.name)}"${SOPEN.has(e.name)?" open":""}><summary>세트 기록 · <b class="num">${sDone(date,e.name)}/${n}</b></summary>${
-    sBox(e,date,tab,pw,sRowsHTML(e,0,n,date,pw,"sl"))}</details>`;
+    sBox(e,date,tab,pw,sRowsHTML(e,0,Math.max(n,sGet(date,e.name).length),date,pw,"sl"))}</details>`;
 }
 /* PC로 — 탭 구분 한 줄 = 한 세트. Claude가 받아서 세트기록.csv에 합친다(같은 날짜 · 종목 · 세트는 덮어씀) */
 function sExport(){
@@ -3544,7 +3544,23 @@ const shHalf = e => e.s<=0||isMainRow(e)||e.mg==="복부" ? e.s : Math.max(1,Mat
 const shSets = e => shOn() ? shHalf(e) : e.s;
 /* 늦게 들어오는 짝(목 손등 위)은 앞 짝의 세트가 줄면 그만큼 일찍 들어온다 */
 const r0Of = (e,n) => !e.r0 ? 0 : n<e.s ? Math.round(e.r0/2) : e.r0;
-function shToggle(){ if(TM) return; SHORT=!SHORT; try{ localStorage.setItem(SHK,SHORT?"1":"0"); }catch(e){} render(); }
+function shToggle(){ SHORT=!SHORT; try{ localStorage.setItem(SHK,SHORT?"1":"0"); }catch(e){} shRetime(); render(); }
+/* 운동 중에 눌러도 된다(2027-01-02 사용자) — 세트 기록은 안 건드린다. 도는 타이머는 끝낸 세트와 지금 묶음은 그대로 두고
+   아직 시작 안 한 다음 묶음부터 새 세트 수로 다시 짠다. 맨 처음 준비 단계면 지금 묶음부터. 웜업 타이머는 그대로 */
+function shRetime(){
+  if(!TM||!TM.date||TM.st.some(x=>x.wt)) return;
+  const d=D.back[TM.tab], st=TM.st, B=x=>x.e.of||x.e; if(!d||d.rest) return;
+  const cb=B(st[TM.i]), inG=x=>B(x)===cb||!!(cb.ss&&B(x).ss===cb.ss);
+  let b=TM.i+1; if(TM.i>0) while(b<st.length&&inG(st[b])) b++;
+  if(b>=st.length) return;
+  const t0=tab, w0=week, nx=B(st[b]); tab=TM.tab; week=TM.week;
+  const all=tmSteps(d,week,null,null,grpSplit(d)?grpOf(d,nx.name):null); tab=t0; week=w0;
+  const j=all.findIndex(x=>x.p!=="prep"&&B(x)===nx); if(j<0) return;
+  const tail=all.slice(j);
+  tail.forEach(x=>{ const v=TM.wk[x.e.name]; if(x.p==="work"&&!x.wu&&!x.ramp&&v!=null) x.t=armWk(x.e,v)+(x.drop?x.e.drop:0); });
+  TM.st=st.slice(0,b).concat(tail);
+  tmLeft=-1; tmPaint(); if(TM.run) tmSchedule();
+}
 const effSets = (e,w) => rampOn() ? setsOf(e,w) : dlOn() ? dlSets(e) : shSets(e);
 /* 지금 쓰는 사이클보다 큰 사이클이 처음 시작되는 날. 손으로 먼저 올려 둔 경우에도
    '다음'이 과거를 가리키지 않는다. 마지막 사이클이면 null */

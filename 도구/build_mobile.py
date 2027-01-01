@@ -3435,6 +3435,10 @@ function dayHTML(d,week){
   const bar = dl ? `<div class="rampbar"><b>디로드 사이클 · ${done}세트 <span>/ 설계 ${d.total}</span></b>
       <span>세트만 절반 — 중량은 지난 사이클(${week}주차 칸) 그대로. 데드는 건너뛰고, 이 사이클은 증량 기록을 적지 않는다</span></div>`
     : (on && done!==d.total) ? rampBar(all,S,d.total,done,week) : "";
+  const shMin = f => Math.round(tmSteps(d,week,null,f).reduce((a,x)=>a+x.t,0)/60);
+  const shBar = mode!=="back"||dl||on ? "" : `<button class="sp-go" data-short="1">${SHORT
+    ? `지금 짧게 — 메인 그대로 · 보조 절반 · 운동 약 ${shMin(S)}분<br><b>원래대로 하기 (약 ${shMin(e=>e.s)}분)</b>`
+    : `지금 원래대로 · 운동 약 ${shMin(S)}분<br><b>짧게 하기 — 보조만 절반 (약 ${shMin(e=>e.s>0&&!isMainRow(e)?Math.max(1,Math.round(e.s/2)):e.s)}분)</b>`}</button>`;
   /* 메인 리프트 카드의 본세트 수는 종목표에서 그 리프트가 붙은 행과 같은 값을 쓴다.
      복귀 토요일처럼 메인이 둘이면 카드도 둘이다 — 웜업 램프가 종목마다 따로 필요하다 */
   const cards = (d.mains||[]).map(m=>{
@@ -3458,7 +3462,7 @@ function dayHTML(d,week){
         <button id="sl-url-save">저장</button>${SYNC_URL?`<button id="sl-url-del">끄기</button>`:""}</div></details>` : "";
   /* 2026-12-20 날 이름을 제목 앞에(1주 월 · 2주 월은 그립 차례가 다르다) — 제목이 이미 그 이름으로 시작하면(스트렝스 월) 안 붙임 */
   const dn = mode==="back"&&DLAB[tab]&&D.back[tab]===d&&d.t.indexOf(DLAB[tab])!==0 ? `<span style="color:${STRD(tab)?"var(--str)":"var(--mute)"}">${esc(DLW(tab))} · </span>` : "";
-  return `<h2 class="daytitle">${dn}${esc(d.t)}</h2><p class="daysub">${esc(d.sub)}</p>${bar}${wgo}${go}${sl}
+  return `<h2 class="daytitle">${dn}${esc(d.t)}</h2><p class="daysub">${shBar&&SHORT?"원래 계획 — ":""}${esc(d.sub)}</p>${shBar}${bar}${wgo}${go}${sl}
     ${cards}${notesHTML(d.pre)}${body}
     <div class="total"><span>세트 합계</span><b class="num">${done!==d.total?`${done} <i style="font-style:normal;font-weight:600;color:var(--mute);font-size:13px">/ 설계 ${d.total}</i>`:d.total}</b></div>${holdBox}${notesHTML(d.notes)}`;
 }
@@ -3527,7 +3531,19 @@ const isDeadRow = e => e.lift==="dead" || (/데드리프트/.test(e.name)&&!/루
 /* 복귀_증량원칙 디로드 규칙: 메인 리프트는 내림(5→2 · 4→2 · 3→1), 데드는 건너뜀, 보조는 반올림(3→2 · 4→2 · 6→3) */
 const dlSets = e => e.s<=0 ? e.s : isDeadRow(e) ? 0
   : e.lift&&!e.trk ? Math.max(1,Math.floor(e.s/2)) : Math.max(1,Math.round(e.s/2));
-const effSets = (e,w) => rampOn() ? setsOf(e,w) : dlOn() ? dlSets(e) : e.s;
+/* ── 짧게 / 원래대로 (2027-01-02 사용자 "보조만 절반으로 줄이는 버튼 · 할만해지면 바로 원래대로") ──
+   메인(벤치 · 스쿼트 · 밀리터리 · 데드와 백오프 · 인클라인 바벨 · 핵)은 그대로, 보조만 디로드 규칙의 절반(4→2 · 3→2 · 5→3 · 7→4 · 1은 그대로).
+   무게 · 증량 · 엑셀 세트 수는 안 건드린다. 기본 = 짧게, 누를 때까지 안 바뀐다. 디로드 주에는 디로드 규칙이 먼저 */
+const SHK="wk-short";
+let SHORT=true; try{ SHORT=localStorage.getItem(SHK)!=="0"; }catch(e){}
+const SH_MAIN={incb:1,hack:1};
+const isMainRow = e => !!e.lift&&(!e.trk||!!SH_MAIN[e.lift]);
+const shOn = () => SHORT&&mode==="back";
+const shSets = e => e.s<=0||!shOn()||isMainRow(e) ? e.s : Math.max(1,Math.round(e.s/2));
+/* 늦게 들어오는 짝(목 손등 위)은 앞 짝의 세트가 줄면 그만큼 일찍 들어온다 */
+const r0Of = (e,n) => !e.r0 ? 0 : n<e.s ? Math.round(e.r0/2) : e.r0;
+function shToggle(){ if(TM) return; SHORT=!SHORT; try{ localStorage.setItem(SHK,SHORT?"1":"0"); }catch(e){} render(); }
+const effSets = (e,w) => rampOn() ? setsOf(e,w) : dlOn() ? dlSets(e) : shSets(e);
 /* 지금 쓰는 사이클보다 큰 사이클이 처음 시작되는 날. 손으로 먼저 올려 둔 경우에도
    '다음'이 과거를 가리키지 않는다. 마지막 사이클이면 null */
 function backNextAfter(eff){
@@ -4184,10 +4200,10 @@ function tmSteps(d,week,from,Sf,G){
   /* 2026-12-25 묶음 칸 — 두 종목 이상 묶음이면 단계마다 {m 종목들 · s 세트 수 · n 라운드}를 붙인다(램프 단계는 빼고) */
   const GO=new Map();
   groups.forEach(g=>{ if(g.length<2) return;
-    const q=g.map(e=>S(e)+(e.r0||0)), o={m:g,s:g.map(S),q:q,n:Math.max.apply(null,q)}; g.forEach(e=>GO.set(e,o)); });
-  groups.forEach(g=>{ const n=Math.max.apply(null,g.map(e=>S(e)+(g.length>1&&e.r0||0)));
+    const q=g.map(e=>S(e)+r0Of(e,S(e))), o={m:g,s:g.map(S),q:q,n:Math.max.apply(null,q)}; g.forEach(e=>GO.set(e,o)); });
+  groups.forEach(g=>{ const n=Math.max.apply(null,g.map(e=>S(e)+(g.length>1?r0Of(e,S(e)):0)));
     for(let rd=1;rd<=n;rd++) g.forEach(e=>{
-      const k=rd-(g.length>1&&e.r0||0);   /* 2026-12-28 r0 = 늦게 들어오는 짝(목 손등 위 — 4라운드부터) · rd 라운드 ≠ k 세트 번호 */
+      const k=rd-(g.length>1?r0Of(e,S(e)):0);   /* 2026-12-28 r0 = 늦게 들어오는 짝(목 손등 위 — 4라운드부터) · rd 라운드 ≠ k 세트 번호 */
       if(k<1||k>S(e)) return;
       /* 드롭이 걸린 종목(엑셀 O열)은 마지막 세트만 그 시간만큼 길게 잡고 표시를
          남긴다 — 세트 시작 때 '드롭세트'라고 읊고 화면에도 적는다 */
@@ -4623,7 +4639,7 @@ function tmSsHTML(){
   const row=(e,c,n)=>{ const g=mode==="back"?gripOf(e):null;
     return `<div class="rw ${c}" role="button" data-tmcard="${escAttr((e.of||e).name)}"><span class="nm">${c==="on"?"<em>지금</em>":c==="nx"?"<em>다음</em>":""}${nm(e)}<i>×${n} ›</i>${
       g?`<small>그립 · ${esc(g.t)}</small>`:""}${
-      e.r0&&c!=="on"&&c!=="nx"&&c!=="off"?`<small>${e.r0+1}라운드부터</small>`:""}${
+      e.r0&&c!=="on"&&c!=="nx"&&c!=="off"?`<small>${r0Of(e,effSets(e,week))+1}라운드부터</small>`:""}${
       s.p!=="work"&&nw&&nw.wu&&nw.e===e?`<small>예열 먼저 · ${esc(wuT(e))}</small>`:""}</span>${tmWR(e,c==="on"&&s.wu&&s.p==="work")}</div>`; };
   const chain=(o,on,nx,rd)=>`<div class="ch">`+o.m.map((e,k)=>
     row(e,e===on?"on":e===nx?"nx":rd&&(o.q||o.s)[k]<rd?"off":"",o.s[k])).join("")+`</div>`;
@@ -5184,7 +5200,7 @@ function ttCycle(r){
   const half=r%1!==0, rr=Math.floor(r), st=CANCHOR?dayAdd(CANCHOR,cycStartN(rr)):null;
   const start=st?(half?dayAdd(st,CLEN):st):null, bw=start?backWeekOf(start):null, dl=!!(bw&&bw.deload);
   VIEW_R=rr; reAlt();
-  const S=e=>dl?dlSets(e):e.s;
+  const S=e=>dl?dlSets(e):shSets(e);
   const days=(half?D.backOrder.slice(0,segLenC(rr)-CLEN):D.backOrder).map((d,i)=>{ const day=D.back[d], date=start?dayAdd(start,i):null;
     if(!day||day.rest) return {d,date,rest:true,t:(day&&day.t)||"휴식"};
     const st=tmSteps(day,week,null,S), per=new Map();
@@ -5231,7 +5247,7 @@ function timeHTML(){
   <tr><td style="font-weight:800">합계</td><td class="wrap" style="color:var(--mute)">${live.length}일 · ${live.reduce((a,x)=>a+x.sets,0)}세트</td><td class="num" style="font-weight:800">${hm(sumW)}</td><td class="num" style="font-weight:800">${hm(fix*live.length)}</td><td class="num" style="font-weight:800">${hm(sumW+fix*live.length)}</td></tr>
   </tbody></table>
   <div style="margin:12px 0 4px">${inp("wu","스트레칭 · 웜업","분")}${inp("sh","샤워","분")}${inp("sw","종목 사이 전환","초")}</div>
-  <p class="footnote">운동 = 세션 타이머와 같은 계산(폰에서 고친 수행 초 · 그립 회전 원암 120초 · 케이블 로우 양손 40초 · 8일차 교대 종목 · 디로드 절반 세트 · 준비 5초 · 마지막 휴식 뺌 · 전환 초). 예열 1세트는 운동에 들어간다(예열 ≤60초 + 휴식 60초). 5일차 프레스 램프는 세션 타이머 안이라 운동에 들어간다. 웜업 + 샤워 = 위 칸 두 개(웜업 타이머 · 메인 리프트 램프 포함으로 셈). 총 = 운동 + 웜업 + 샤워. 기구 대기는 안 들어간다.</p>`;
+  <p class="footnote">운동 = 세션 타이머와 같은 계산(폰에서 고친 수행 초 · 그립 회전 원암 120초 · 케이블 로우 양손 40초 · 8일차 교대 종목 · 디로드 절반 세트 · 짧게 버튼(보조 절반) · 준비 5초 · 마지막 휴식 뺌 · 전환 초). 예열 1세트는 운동에 들어간다(예열 ≤60초 + 휴식 60초). 5일차 프레스 램프는 세션 타이머 안이라 운동에 들어간다. 웜업 + 샤워 = 위 칸 두 개(웜업 타이머 · 메인 리프트 램프 포함으로 셈). 총 = 운동 + 웜업 + 샤워. 기구 대기는 안 들어간다.</p>`;
 }function ttBind(){
   document.querySelectorAll("[data-ttr]").forEach(b=>b.onclick=()=>{ TT_R=Math.max(1,+b.dataset.ttr); render(); });
   document.querySelectorAll("[data-tt]").forEach(i=>i.onchange=()=>{ TT[i.dataset.tt]=Math.max(0,parseInt(i.value,10)||0);
@@ -5345,7 +5361,8 @@ function slChange(ev,a){
   slCount(box); return true;
 }
 const appEl=document.getElementById("app");
-appEl.addEventListener("click",ev=>{ const sb=ev.target.closest("[data-split]"); if(sb) return spToggle(sb.dataset.split);
+appEl.addEventListener("click",ev=>{ if(ev.target.closest("[data-short]")) return shToggle();
+  const sb=ev.target.closest("[data-split]"); if(sb) return spToggle(sb.dataset.split);
   const w=ev.target.closest("[data-swap]"); if(w) return swToggle(w.dataset.swap);
   if(slClick(ev,"sl")) ev.preventDefault(); });
 appEl.addEventListener("change",ev=>{ slChange(ev,"sl"); });

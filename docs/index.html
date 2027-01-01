@@ -1403,8 +1403,8 @@ function dayHTML(d,week){
     : (on && done!==d.total) ? rampBar(all,S,d.total,done,week) : "";
   const shMin = f => Math.round(tmSteps(d,week,null,f).reduce((a,x)=>a+x.t,0)/60);
   const shBar = mode!=="back"||dl||on ? "" : `<button class="sp-go" data-short="1">${SHORT
-    ? `지금 짧게 — 메인 그대로 · 보조 절반 · 운동 약 ${shMin(S)}분<br><b>원래대로 하기 (약 ${shMin(e=>e.s)}분)</b>`
-    : `지금 원래대로 · 운동 약 ${shMin(S)}분<br><b>짧게 하기 — 보조만 절반 (약 ${shMin(e=>e.s>0&&!isMainRow(e)?Math.max(1,Math.round(e.s/2)):e.s)}분)</b>`}</button>`;
+    ? `지금 짧게 — ${all.some(isMainRow)?"메인":"복근"} 그대로 · 보조 절반 · 운동 약 ${shMin(S)}분<br><b>원래대로 하기 (약 ${shMin(e=>e.s)}분)</b>`
+    : `지금 원래대로 · 운동 약 ${shMin(S)}분<br><b>짧게 하기 — 보조만 절반 (약 ${shMin(shHalf)}분)</b>`}</button>`;
   /* 메인 리프트 카드의 본세트 수는 종목표에서 그 리프트가 붙은 행과 같은 값을 쓴다.
      복귀 토요일처럼 메인이 둘이면 카드도 둘이다 — 웜업 램프가 종목마다 따로 필요하다 */
   const cards = (d.mains||[]).map(m=>{
@@ -1505,7 +1505,9 @@ let SHORT=true; try{ SHORT=localStorage.getItem(SHK)!=="0"; }catch(e){}
 const SH_MAIN={incb:1,hack:1};
 const isMainRow = e => !!e.lift&&(!e.trk||!!SH_MAIN[e.lift]);
 const shOn = () => SHORT&&mode==="back";
-const shSets = e => e.s<=0||!shOn()||isMainRow(e) ? e.s : Math.max(1,Math.round(e.s/2));
+/* 일요일 퇴근 후 복근은 6바퀴 그대로 (2027-01-02 사용자) */
+const shHalf = e => e.s<=0||isMainRow(e)||e.mg==="복부" ? e.s : Math.max(1,Math.round(e.s/2));
+const shSets = e => shOn() ? shHalf(e) : e.s;
 /* 늦게 들어오는 짝(목 손등 위)은 앞 짝의 세트가 줄면 그만큼 일찍 들어온다 */
 const r0Of = (e,n) => !e.r0 ? 0 : n<e.s ? Math.round(e.r0/2) : e.r0;
 function shToggle(){ if(TM) return; SHORT=!SHORT; try{ localStorage.setItem(SHK,SHORT?"1":"0"); }catch(e){} render(); }

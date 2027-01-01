@@ -2235,6 +2235,13 @@ details p{margin:7px 0 0;font-size:12.5px;color:var(--mute);line-height:1.6}
 .sp-go{display:block;width:100%;margin:8px 0;padding:10px 12px;border:1.5px dashed var(--mp);border-radius:12px;background:var(--surface);
   color:var(--ink);font:inherit;font-size:13.5px;font-weight:700;line-height:1.4;text-align:center;word-break:keep-all;cursor:pointer}
 .sp-go b{color:var(--mp)}
+/* 짧게 = 파랑 · 원래대로 = 주황 꽉 찬 색 (2027-01-02 사용자 "눌렀을 때 색깔 변하게 · 바로 구분되게") */
+.sp-go.sh-s,.sp-go.sh-f{border-style:solid;color:#fff;transition:background .15s}
+.sp-go.sh-s{background:#1f5fa8;border-color:#1f5fa8}
+.sp-go.sh-f{background:#b8480f;border-color:#b8480f}
+.sp-go.sh-s b,.sp-go.sh-f b{color:#fff}
+.sp-go .sh-t{display:block;font-size:17px;font-weight:800;margin-bottom:2px}
+.sp-go .sh-n{display:block;margin-top:4px;font-size:12.5px;text-decoration:underline;text-underline-offset:3px}
 #tm-sp .sp-go{margin:-6px 0 10px;padding:8px 12px}
 .tm-ss{margin:-6px 0 14px;padding:9px 12px 10px;border:1.5px solid var(--mp);border-radius:14px;max-width:100%;
   font-size:13px;line-height:1.45}
@@ -3436,9 +3443,9 @@ function dayHTML(d,week){
       <span>세트만 절반 — 중량은 지난 사이클(${week}주차 칸) 그대로. 데드는 건너뛰고, 이 사이클은 증량 기록을 적지 않는다</span></div>`
     : (on && done!==d.total) ? rampBar(all,S,d.total,done,week) : "";
   const shMin = f => Math.round(tmSteps(d,week,null,f).reduce((a,x)=>a+x.t,0)/60);
-  const shBar = mode!=="back"||dl||on ? "" : `<button class="sp-go" data-short="1">${SHORT
-    ? `지금 짧게 — ${all.some(isMainRow)?"메인":"복근"} 그대로 · 보조 절반 · 운동 약 ${shMin(S)}분<br><b>원래대로 하기 (약 ${shMin(e=>e.s)}분)</b>`
-    : `지금 원래대로 · 운동 약 ${shMin(S)}분<br><b>짧게 하기 — 보조만 절반 (약 ${shMin(shHalf)}분)</b>`}</button>`;
+  const shBar = mode!=="back"||dl||on ? "" : `<button class="sp-go ${SHORT?"sh-s":"sh-f"}" data-short="1">${SHORT
+    ? `<span class="sh-t">지금 짧게 · 약 ${shMin(S)}분</span>${all.some(isMainRow)?"메인":"복근"} 그대로 · 보조 절반<span class="sh-n">누르면 원래대로 (약 ${shMin(e=>e.s)}분)</span>`
+    : `<span class="sh-t">지금 원래대로 · 약 ${shMin(S)}분</span>전부 원래 세트<span class="sh-n">누르면 짧게 (약 ${shMin(shHalf)}분)</span>`}</button>`;
   /* 메인 리프트 카드의 본세트 수는 종목표에서 그 리프트가 붙은 행과 같은 값을 쓴다.
      복귀 토요일처럼 메인이 둘이면 카드도 둘이다 — 웜업 램프가 종목마다 따로 필요하다 */
   const cards = (d.mains||[]).map(m=>{
